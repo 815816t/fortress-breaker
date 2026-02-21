@@ -1,0 +1,2807 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Fortress Breaker Prototype</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    overflow: hidden;
+    background: #0a0a0f;
+    font-family: 'Share Tech Mono', monospace;
+    color: #e0e0e0;
+    cursor: crosshair;
+  }
+
+  #gameCanvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  /* HUD Overlay */
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  #hud > * { pointer-events: auto; }
+
+  /* Top bar */
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 16px 24px;
+  }
+
+  .hud-hp {
+    background: rgba(0,0,0,0.7);
+    border: 1px solid rgba(255,60,60,0.4);
+    border-radius: 4px;
+    padding: 8px 16px;
+    min-width: 200px;
+  }
+
+  .hud-hp-label {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    color: #ff4444;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .hud-hp-bar {
+    width: 100%;
+    height: 6px;
+    background: rgba(255,60,60,0.15);
+    border-radius: 3px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+
+  .hud-hp-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #ff2222, #ff6644);
+    border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+
+  .hud-hp-text {
+    font-size: 18px;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    color: #ff6644;
+    margin-top: 2px;
+  }
+
+  .hud-ammo {
+    background: rgba(0,0,0,0.7);
+    border: 1px solid rgba(100,200,255,0.4);
+    border-radius: 4px;
+    padding: 8px 16px;
+    text-align: right;
+  }
+
+  .hud-ammo-label {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    color: #64c8ff;
+    letter-spacing: 2px;
+  }
+
+  .hud-ammo-text {
+    font-size: 18px;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    color: #64c8ff;
+  }
+
+  /* Timer */
+  .hud-timer {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.7);
+    border: 1px solid rgba(255,200,50,0.4);
+    border-radius: 4px;
+    padding: 6px 20px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: #ffc832;
+    letter-spacing: 3px;
+    z-index: 10;
+  }
+
+  /* Bottom HUD */
+  .hud-bottom {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+  }
+
+  .equip-slot {
+    width: 56px;
+    height: 56px;
+    background: rgba(0,0,0,0.7);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    position: relative;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+
+  .equip-slot.active {
+    border-color: #ffc832;
+    box-shadow: 0 0 12px rgba(255,200,50,0.3);
+  }
+
+  .equip-slot .key {
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    font-size: 9px;
+    color: rgba(255,255,255,0.4);
+    font-family: 'Orbitron', sans-serif;
+  }
+
+  .equip-slot .count {
+    font-size: 10px;
+    color: rgba(255,255,255,0.6);
+    margin-top: 2px;
+  }
+
+  /* Crosshair */
+  .crosshair {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 24px; height: 24px;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .crosshair::before, .crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(255,255,255,0.6);
+  }
+
+  .crosshair::before {
+    width: 2px; height: 24px;
+    left: 11px; top: 0;
+  }
+
+  .crosshair::after {
+    width: 24px; height: 2px;
+    top: 11px; left: 0;
+  }
+
+  /* Mode Switch */
+  #modePanel {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(5,5,15,0.95);
+    border: 1px solid rgba(255,200,50,0.3);
+    border-radius: 8px;
+    padding: 40px 50px;
+    text-align: center;
+    z-index: 100;
+    pointer-events: auto;
+  }
+
+  #modePanel h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 28px;
+    font-weight: 900;
+    color: #ffc832;
+    letter-spacing: 4px;
+    margin-bottom: 8px;
+  }
+
+  #modePanel p {
+    color: rgba(255,255,255,0.5);
+    font-size: 12px;
+    margin-bottom: 24px;
+    line-height: 1.6;
+  }
+
+  .mode-btn {
+    display: block;
+    width: 100%;
+    padding: 14px 24px;
+    margin-bottom: 10px;
+    background: rgba(255,200,50,0.1);
+    border: 1px solid rgba(255,200,50,0.3);
+    border-radius: 4px;
+    color: #ffc832;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .mode-btn:hover {
+    background: rgba(255,200,50,0.2);
+    border-color: #ffc832;
+  }
+
+  .mode-btn-sub {
+    display: block;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: rgba(255,255,255,0.4);
+    margin-top: 4px;
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+
+  /* Damage flash */
+  #damageFlash {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: radial-gradient(ellipse at center, transparent 30%, rgba(255,0,0,0.3));
+    pointer-events: none;
+    z-index: 20;
+    opacity: 0;
+    transition: opacity 0.1s;
+  }
+
+  /* Result screen */
+  #resultScreen {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(5,5,15,0.92);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 200;
+    flex-direction: column;
+  }
+
+  #resultScreen.show { display: flex; }
+
+  #resultScreen h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 48px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    margin-bottom: 12px;
+  }
+
+  #resultScreen .stats {
+    color: rgba(255,255,255,0.5);
+    font-size: 14px;
+    line-height: 2;
+    text-align: center;
+    margin-bottom: 24px;
+  }
+
+  /* Edit mode HUD */
+  .edit-hud {
+    position: fixed;
+    bottom: 16px;
+    left: 16px;
+    background: rgba(0,0,0,0.8);
+    border: 1px solid rgba(100,255,150,0.3);
+    border-radius: 6px;
+    padding: 12px 16px;
+    z-index: 10;
+    max-width: 320px;
+  }
+
+  @media (pointer: coarse) {
+    .edit-hud {
+      bottom: auto;
+      top: 60px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 90vw;
+      padding: 8px 12px;
+      text-align: center;
+    }
+    .edit-instructions {
+      top: 10px !important;
+      font-size: 9px !important;
+      padding: 4px 10px !important;
+    }
+  }
+
+  .edit-hud h3 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    color: #64ff96;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+  }
+
+  .edit-item {
+    display: inline-block;
+    padding: 6px 10px;
+    margin: 2px;
+    background: rgba(100,255,150,0.08);
+    border: 1px solid rgba(100,255,150,0.2);
+    border-radius: 3px;
+    font-size: 11px;
+    color: #ccc;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .edit-item:hover, .edit-item.active {
+    border-color: #64ff96;
+    color: #64ff96;
+    background: rgba(100,255,150,0.15);
+  }
+
+  .edit-item .key-hint {
+    color: rgba(100,255,150,0.5);
+    font-size: 9px;
+  }
+
+  .edit-instructions {
+    position: fixed;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.7);
+    border: 1px solid rgba(100,255,150,0.3);
+    border-radius: 4px;
+    padding: 8px 20px;
+    font-size: 11px;
+    color: rgba(255,255,255,0.6);
+    z-index: 10;
+    text-align: center;
+    line-height: 1.8;
+  }
+
+  /* Briefing panel */
+  #briefingPanel {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(5,5,15,0.96);
+    border: 1px solid rgba(68,200,255,0.3);
+    border-radius: 8px;
+    padding: 32px 40px;
+    z-index: 150;
+    max-width: 520px;
+    width: 90%;
+    display: none;
+  }
+
+  #briefingPanel h2 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 20px;
+    font-weight: 900;
+    color: #44ccff;
+    letter-spacing: 3px;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+
+  .briefing-section {
+    margin-bottom: 14px;
+  }
+
+  .briefing-section h4 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    color: #ffc832;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+
+  .briefing-section p {
+    font-size: 12px;
+    color: rgba(255,255,255,0.65);
+    line-height: 1.7;
+  }
+
+  .briefing-keys {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    font-size: 12px;
+  }
+
+  .briefing-keys .key {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 3px;
+    padding: 2px 8px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    color: #fff;
+    text-align: center;
+    min-width: 60px;
+  }
+
+  .briefing-keys .desc {
+    color: rgba(255,255,255,0.6);
+    line-height: 24px;
+  }
+
+  .briefing-start-btn {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    margin-top: 18px;
+    background: rgba(68,200,255,0.15);
+    border: 1px solid rgba(68,200,255,0.4);
+    border-radius: 4px;
+    color: #44ccff;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .briefing-start-btn:hover {
+    background: rgba(68,200,255,0.25);
+    border-color: #44ccff;
+    box-shadow: 0 0 20px rgba(68,200,255,0.2);
+  }
+
+  /* Safety zone indicator */
+  .safety-indicator {
+    position: fixed;
+    top: 70px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,80,0,0.8);
+    border: 1px solid rgba(80,255,80,0.5);
+    border-radius: 4px;
+    padding: 6px 16px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    color: #80ff80;
+    letter-spacing: 2px;
+    z-index: 12;
+    display: none;
+    animation: safetyPulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes safetyPulse {
+    0%, 100% { opacity: 0.8; }
+    50% { opacity: 1; }
+  }
+
+  /* ====== MOBILE TOUCH CONTROLS ====== */
+  .touch-controls { display: none !important; }
+  .touch-controls.touch-active { display: block !important; }
+
+  /* Virtual joystick */
+  #touchJoystickZone {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    width: 140px;
+    height: 140px;
+    z-index: 50;
+    pointer-events: auto;
+  }
+
+  #touchJoystickBase {
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: 2px solid rgba(255,255,255,0.2);
+    left: 10px;
+    top: 10px;
+  }
+
+  #touchJoystickKnob {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.25);
+    border: 2px solid rgba(255,255,255,0.4);
+    left: 45px;
+    top: 45px;
+    transition: none;
+  }
+
+  /* Action buttons */
+  .touch-btn {
+    position: fixed;
+    z-index: 50;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+
+  #touchShootBtn {
+    bottom: 40px;
+    right: 30px;
+    width: 80px;
+    height: 80px;
+    background: rgba(255,60,60,0.25);
+    border: 2px solid rgba(255,60,60,0.5);
+    color: #ff6644;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  #touchShootBtn:active, #touchShootBtn.active {
+    background: rgba(255,60,60,0.5);
+  }
+
+  #touchJumpBtn {
+    bottom: 140px;
+    right: 40px;
+    width: 60px;
+    height: 60px;
+    background: rgba(100,200,255,0.2);
+    border: 2px solid rgba(100,200,255,0.4);
+    color: #64c8ff;
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+  #touchJumpBtn:active { background: rgba(100,200,255,0.45); }
+
+  /* Edit mode touch buttons */
+  .touch-edit-controls {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 50;
+    pointer-events: auto;
+  }
+
+  .touch-edit-btn {
+    width: 50px;
+    height: 50px;
+    border-radius: 8px;
+    background: rgba(100,255,150,0.12);
+    border: 1px solid rgba(100,255,150,0.3);
+    color: #64ff96;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .touch-edit-btn:active { background: rgba(100,255,150,0.3); }
+
+  .touch-edit-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  #touchDeleteIndicator {
+    position: fixed;
+    bottom: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255,60,60,0.8);
+    border: 1px solid rgba(255,80,80,0.6);
+    border-radius: 4px;
+    padding: 6px 16px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    color: #fff;
+    letter-spacing: 2px;
+    z-index: 55;
+    display: none;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud" style="display:none;">
+  <div class="hud-top">
+    <div class="hud-hp">
+      <div class="hud-hp-label">INTEGRITY</div>
+      <div class="hud-hp-bar"><div class="hud-hp-fill" id="hpFill" style="width:100%"></div></div>
+      <div class="hud-hp-text" id="hpText">600 / 600</div>
+    </div>
+    <div class="hud-ammo">
+      <div class="hud-ammo-label">AMMO</div>
+      <div class="hud-ammo-text" id="ammoText">120</div>
+    </div>
+  </div>
+  <div class="hud-timer" id="timerText">02:00</div>
+  <div class="hud-bottom" id="equipBar"></div>
+  <div class="crosshair"></div>
+</div>
+
+<!-- Edit HUD -->
+<div class="edit-hud" id="editHud" style="display:none;">
+  <h3>⚙ DEFENSE EDITOR</h3>
+  <div id="editItems"></div>
+</div>
+<div class="edit-instructions" id="editInstructions" style="display:none;">
+  左クリック: 設置／破壊（モード切替） ／ マウスホイール: 高さ変更<br>
+  WASD: カメラ移動 ／ Q/E: 回転 ／ R: 侵入モードへ
+  <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;">
+    <button onclick="startInvadeMode()" style="padding:10px 20px;background:rgba(68,200,255,0.2);border:1px solid rgba(68,200,255,0.5);border-radius:4px;color:#44ccff;font-family:'Orbitron',sans-serif;font-size:13px;font-weight:700;letter-spacing:2px;cursor:pointer;">▶ INVADE</button>
+    <button onclick="backToMenu()" style="padding:10px 20px;background:rgba(255,200,50,0.15);border:1px solid rgba(255,200,50,0.4);border-radius:4px;color:#ffc832;font-family:'Orbitron',sans-serif;font-size:13px;font-weight:700;letter-spacing:2px;cursor:pointer;">◀ MENU</button>
+  </div>
+</div>
+
+<!-- Damage flash -->
+<div id="damageFlash"></div>
+
+<!-- Safety zone indicator -->
+<div class="safety-indicator" id="safetyIndicator">◈ SAFETY ZONE — 準備完了で前進せよ</div>
+
+<!-- Mobile touch controls: Invasion mode -->
+<div class="touch-controls" id="touchInvadeControls" style="display:none;">
+  <div id="touchJoystickZone">
+    <div id="touchJoystickBase"></div>
+    <div id="touchJoystickKnob"></div>
+  </div>
+  <div class="touch-btn" id="touchShootBtn">FIRE</div>
+  <div class="touch-btn" id="touchJumpBtn">JUMP</div>
+</div>
+
+<!-- Mobile touch controls: Edit mode -->
+<div class="touch-controls" id="touchEditControls" style="display:none;">
+  <!-- D-pad for camera movement (left side) -->
+  <div style="position:fixed;bottom:20px;left:20px;z-index:50;pointer-events:auto;">
+    <div style="display:grid;grid-template-columns:50px 50px 50px;grid-template-rows:50px 50px 50px;gap:4px;">
+      <div></div>
+      <div class="touch-edit-btn" id="touchMoveForward" style="font-size:14px;">▲<br><span style="font-size:8px;">前</span></div>
+      <div></div>
+      <div class="touch-edit-btn" id="touchMoveLeft" style="font-size:14px;">◀<br><span style="font-size:8px;">左</span></div>
+      <div></div>
+      <div class="touch-edit-btn" id="touchMoveRight" style="font-size:14px;">▶<br><span style="font-size:8px;">右</span></div>
+      <div></div>
+      <div class="touch-edit-btn" id="touchMoveBack" style="font-size:14px;">▼<br><span style="font-size:8px;">後</span></div>
+      <div></div>
+    </div>
+  </div>
+  <!-- Right side controls -->
+  <div class="touch-edit-controls">
+    <div class="touch-edit-btn" id="touchHeightUp" style="font-size:12px;">⬆<br><span style="font-size:8px;">上昇</span></div>
+    <div class="touch-edit-row">
+      <div class="touch-edit-btn" id="touchRotLeft" style="font-size:12px;">↰<br><span style="font-size:8px;">左回転</span></div>
+      <div class="touch-edit-btn" id="touchRotRight" style="font-size:12px;">↱<br><span style="font-size:8px;">右回転</span></div>
+    </div>
+    <div class="touch-edit-btn" id="touchHeightDown" style="font-size:12px;">⬇<br><span style="font-size:8px;">下降</span></div>
+    <div class="touch-edit-btn" id="touchDeleteMode" style="margin-top:8px;background:rgba(255,60,60,0.15);border-color:rgba(255,60,60,0.3);color:#ff6644;font-size:12px;">💥<br><span style="font-size:8px;">破壊</span></div>
+  </div>
+</div>
+
+<!-- Delete mode indicator -->
+<div id="touchDeleteIndicator">DELETE MODE</div>
+
+<!-- Mouse look indicator -->
+<div class="safety-indicator" id="mouseLookIndicator" style="display:none;top:auto;bottom:60px;animation:none;background:rgba(0,0,0,0.7);">
+  🔓 視点フリー（右クリックで視点操作）
+</div>
+
+<!-- Briefing panel (before invasion) -->
+<div id="briefingPanel">
+  <h2>MISSION BRIEFING</h2>
+  
+  <div class="briefing-section">
+    <h4>目標</h4>
+    <p>拠点奥のセキュリティコア（赤い結晶）を破壊せよ。<br>
+    制限時間内にコアのHPをゼロにすれば勝利。</p>
+  </div>
+
+  <div class="briefing-section">
+    <h4>操作</h4>
+    <div class="briefing-keys">
+      <span class="key">W A S D</span><span class="desc">移動</span>
+      <span class="key">SPACE</span><span class="desc">ジャンプ</span>
+      <span class="key">右クリック</span><span class="desc">視点操作ON/OFF切替（トグル）</span>
+      <span class="key">左クリック</span><span class="desc">射撃（長押し可）</span>
+    </div>
+  </div>
+
+  <div class="briefing-section">
+    <h4>注意</h4>
+    <p>弾数は有限（120発）。壁も撃てば壊せるが弾を消費する。<br>
+    スタート地点はセーフティゾーン — 準備が整ったら前進。</p>
+  </div>
+
+  <button class="briefing-start-btn" onclick="confirmInvade()">
+    READY — 侵入開始
+  </button>
+</div>
+
+<!-- Mode panel -->
+<div id="modePanel">
+  <h1>FORTRESS BREAKER</h1>
+  <p style="font-size:10px;color:rgba(255,200,50,0.5);margin-top:-4px;margin-bottom:12px;">— PROTOTYPE —</p>
+  <p>防衛設計 → 侵入検証<br>
+  あなたの思想を3Dで検証するプロトタイプ</p>
+  <button class="mode-btn" onclick="startEditMode()">
+    DEFENSE EDIT
+    <span class="mode-btn-sub">拠点を設計する（防衛側）</span>
+  </button>
+  <button class="mode-btn" onclick="startInvadeMode()">
+    INVADE
+    <span class="mode-btn-sub">拠点に侵入する（攻撃側）</span>
+  </button>
+</div>
+
+<!-- Result screen -->
+<div id="resultScreen">
+  <h1 id="resultTitle"></h1>
+  <div class="stats" id="resultStats"></div>
+  <button class="mode-btn" onclick="backToMenu()">MENU</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ============================================================
+// GAME STATE
+// ============================================================
+const BLOCK_SIZE = 1;
+const GRID_SIZE = 24;
+const MAX_HEIGHT = 16;
+const TIME_LIMIT = 120; // seconds
+
+let gameMode = 'menu'; // menu, edit, invade, replay
+let scene, camera, renderer, clock;
+let player = null;
+let blocks = {}; // "x,y,z" -> { type, mesh }
+let turrets = []; // { pos, type, mesh, range, damage, fireRate, lastFire, barrel }
+let traps = []; // { pos, type, mesh, triggered }
+let securityCore = null; // { pos, mesh }
+let bullets = []; // { mesh, vel, damage, life }
+let turretBullets = []; // { mesh, vel, life }
+let particles = []; // { mesh, vel, life }
+
+// Replay recording
+let replayData = [];
+let replayPlaying = false;
+let replayIndex = 0;
+let inSafetyZone = true;
+const SAFETY_ZONE_Z = -4; // z < this = safety zone (spawn far south of fortress)
+
+// Edit mode
+let editPlaceholder = null;
+let editType = 'stone';
+let editY = 1;
+let raycaster = new THREE.Raycaster();
+let mouse = new THREE.Vector2();
+
+// Player state
+let playerHP = 600;
+let playerMaxHP = 600;
+let playerAmmo = 120;
+let playerMaxAmmo = 120;
+let timeRemaining = TIME_LIMIT;
+let playerVelocity = new THREE.Vector3();
+let isGrounded = false;
+let keys = {};
+let mouseLocked = false;
+let pitch = 0, yaw = 0;
+
+// Turret types
+const TURRET_TYPES = {
+  machinegun: { range: 8, damage: 8, fireRate: 0.15, color: 0x44aa44, name: 'マシンガン', emoji: '🔫' },
+  sniper: { range: 20, damage: 35, fireRate: 1.2, color: 0x4466cc, name: 'スナイパー', emoji: '🎯' },
+  slow: { range: 6, damage: 3, fireRate: 0.3, color: 0x8844cc, name: 'スロー砲', emoji: '❄️' },
+};
+
+// Block types for editor
+const BLOCK_TYPES = {
+  stone: { color: 0x888888, name: '石ブロック', emoji: '🧱', hardness: 3 },
+};
+
+const TRAP_TYPES = {};
+// Traps removed from prototype
+
+// ============================================================
+// INIT
+// ============================================================
+function init() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x505078);
+  scene.fog = new THREE.Fog(0x505078, 50, 120);
+
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gameCanvas'), antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+  camera.position.set(12, 20, 30);
+  camera.lookAt(12, 0, 12);
+
+  clock = new THREE.Clock();
+
+  // Lighting
+  const ambient = new THREE.AmbientLight(0x404060, 0.6);
+  scene.add(ambient);
+
+  const dirLight = new THREE.DirectionalLight(0xffeedd, 0.8);
+  dirLight.position.set(20, 30, 20);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 2048;
+  dirLight.shadow.mapSize.height = 2048;
+  dirLight.shadow.camera.near = 0.5;
+  dirLight.shadow.camera.far = 80;
+  dirLight.shadow.camera.left = -30;
+  dirLight.shadow.camera.right = 30;
+  dirLight.shadow.camera.top = 30;
+  dirLight.shadow.camera.bottom = -30;
+  scene.add(dirLight);
+
+  const hemiLight = new THREE.HemisphereLight(0x6688cc, 0x443322, 0.4);
+  scene.add(hemiLight);
+
+  // Ground plane (visual only - NO physics collision for player, but used for editor raycasting)
+  const groundGeo = new THREE.PlaneGeometry(80, 80);
+  const groundMat = new THREE.MeshStandardMaterial({ 
+    color: 0x1e1e2a, 
+    roughness: 0.9, 
+    metalness: 0.1 
+  });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(GRID_SIZE/2, 0, GRID_SIZE/2);
+  ground.receiveShadow = true;
+  ground.name = 'ground';
+  scene.add(ground);
+
+  // Grid helper
+  const gridHelper = new THREE.GridHelper(GRID_SIZE, GRID_SIZE, 0x333355, 0x222244);
+  gridHelper.position.set(GRID_SIZE/2, 0.01, GRID_SIZE/2);
+  scene.add(gridHelper);
+
+  // Build default fortress
+  buildDefaultFortress();
+
+  // Events
+  window.addEventListener('resize', onResize);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('mousedown', onMouseDown);
+  window.addEventListener('mouseup', onMouseUp);
+  window.addEventListener('wheel', onWheel);
+  document.addEventListener('pointerlockchange', onPointerLockChange);
+
+  // Build edit UI
+  buildEditUI();
+
+  // Init touch controls (mobile)
+  initTouchControls();
+
+  animate();
+}
+
+function buildDefaultFortress() {
+  // Outer walls
+  for (let x = 4; x <= 20; x++) {
+    for (let y = 0; y < 3; y++) {
+      addBlock(x, y, 4, 'stone');
+      addBlock(x, y, 20, 'stone');
+    }
+  }
+  for (let z = 4; z <= 20; z++) {
+    for (let y = 0; y < 3; y++) {
+      addBlock(4, y, z, 'stone');
+      addBlock(20, y, z, 'stone');
+    }
+  }
+
+  // Inner structure with corridors
+  for (let x = 9; x <= 15; x++) {
+    for (let y = 0; y < 2; y++) {
+      addBlock(x, y, 9, 'stone');
+      addBlock(x, y, 15, 'stone');
+    }
+  }
+  for (let z = 9; z <= 15; z++) {
+    for (let y = 0; y < 2; y++) {
+      addBlock(9, y, z, 'stone');
+      addBlock(15, y, z, 'stone');
+    }
+  }
+
+  // Entrance gaps
+  removeBlock(12, 0, 4); removeBlock(12, 1, 4);
+  removeBlock(12, 0, 20); removeBlock(12, 1, 20);
+  removeBlock(4, 0, 12); removeBlock(4, 1, 12);
+  removeBlock(20, 0, 12); removeBlock(20, 1, 12);
+
+  // Inner entrance gap
+  removeBlock(12, 0, 9); removeBlock(12, 1, 9);
+
+  // Elevated platforms
+  for (let x = 6; x <= 8; x++) {
+    for (let z = 6; z <= 8; z++) {
+      addBlock(x, 2, z, 'stone');
+    }
+  }
+  for (let x = 16; x <= 18; x++) {
+    for (let z = 16; z <= 18; z++) {
+      addBlock(x, 2, z, 'stone');
+    }
+  }
+
+  // Turrets on walls and platforms
+  addTurret(7, 3, 7, 'machinegun');
+  addTurret(17, 3, 17, 'machinegun');
+  addTurret(12, 3, 20, 'sniper');
+  addTurret(4, 3, 12, 'sniper');
+  addTurret(10, 2, 15, 'machinegun');
+  addTurret(14, 2, 9, 'slow');
+
+  // Traps removed from prototype
+
+  // Security Core (objective)
+  addSecurityCore(12, 1, 12);
+
+  // Giant visible cannons near entrance (visible from spawn point)
+  addGiantCannon(10, 3, 4);  // Left of south entrance
+  addGiantCannon(14, 3, 4);  // Right of south entrance
+}
+
+// ============================================================
+// BLOCKS
+// ============================================================
+function blockKey(x, y, z) { return `${x},${y},${z}`; }
+
+function addBlock(x, y, z, type) {
+  const key = blockKey(x, y, z);
+  if (blocks[key]) return;
+
+  const bt = BLOCK_TYPES[type] || BLOCK_TYPES.stone;
+  const geo = new THREE.BoxGeometry(BLOCK_SIZE * 0.98, BLOCK_SIZE * 0.98, BLOCK_SIZE * 0.98);
+  const mat = new THREE.MeshStandardMaterial({ 
+    color: bt.color, 
+    roughness: 0.7, 
+    metalness: 0.2,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData = { blockKey: key, type: 'block', blockType: type, hardness: bt.hardness };
+  scene.add(mesh);
+
+  blocks[key] = { type, mesh, hardness: bt.hardness, hp: bt.hardness * 20 };
+}
+
+function removeBlock(x, y, z) {
+  const key = blockKey(x, y, z);
+  if (blocks[key]) {
+    scene.remove(blocks[key].mesh);
+    delete blocks[key];
+  }
+}
+
+// ============================================================
+// TURRETS
+// ============================================================
+function addTurret(x, y, z, type) {
+  const tt = TURRET_TYPES[type];
+  const group = new THREE.Group();
+  group.position.set(x + 0.5, y + 0.5, z + 0.5);
+
+  // Base
+  const baseGeo = new THREE.CylinderGeometry(0.35, 0.4, 0.5, 8);
+  const baseMat = new THREE.MeshStandardMaterial({ color: tt.color, roughness: 0.4, metalness: 0.6 });
+  const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+  baseMesh.castShadow = true;
+  group.add(baseMesh);
+
+  // Barrel
+  const barrelGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.6, 6);
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.8, roughness: 0.3 });
+  const barrel = new THREE.Mesh(barrelGeo, barrelMat);
+  barrel.rotation.z = Math.PI / 2;
+  barrel.position.x = 0.3;
+  barrel.position.y = 0.15;
+  group.add(barrel);
+
+  // Range indicator (faint)
+  const rangeGeo = new THREE.RingGeometry(tt.range - 0.1, tt.range, 32);
+  const rangeMat = new THREE.MeshBasicMaterial({ color: tt.color, transparent: true, opacity: 0.08, side: THREE.DoubleSide });
+  const rangeMesh = new THREE.Mesh(rangeGeo, rangeMat);
+  rangeMesh.rotation.x = -Math.PI / 2;
+  rangeMesh.position.y = -y + 0.05;
+  group.add(rangeMesh);
+
+  scene.add(group);
+
+  group.userData = { type: 'turret' };
+  turrets.push({
+    pos: new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5),
+    type, mesh: group, barrel,
+    range: tt.range,
+    damage: tt.damage,
+    fireRate: tt.fireRate,
+    lastFire: 0,
+    hp: 80,
+  });
+}
+
+// ============================================================
+// TRAPS
+// ============================================================
+function addTrap(x, y, z, type) {
+  let mesh;
+  if (type === 'fakefoor') {
+    // Looks like a normal stone block but transparent hint
+    const geo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.7, metalness: 0.2 });
+    mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+  } else if (type === 'pushback') {
+    const geo = new THREE.BoxGeometry(0.98, 0.2, 0.98);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xcc6633, roughness: 0.5, metalness: 0.3, emissive: 0x331100 });
+    mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x + 0.5, y + 0.1, z + 0.5);
+    mesh.castShadow = true;
+  }
+
+  mesh.userData = { type: 'trap', trapType: type };
+  scene.add(mesh);
+
+  traps.push({
+    pos: new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5),
+    type, mesh, triggered: false, cooldown: 0,
+  });
+}
+
+// ============================================================
+// SECURITY CORE
+// ============================================================
+function addSecurityCore(x, y, z) {
+  const group = new THREE.Group();
+  group.position.set(x + 0.5, y + 0.5, z + 0.5);
+
+  // Core crystal
+  const coreGeo = new THREE.OctahedronGeometry(0.4, 0);
+  const coreMat = new THREE.MeshStandardMaterial({ 
+    color: 0xff4444, emissive: 0xff2222, emissiveIntensity: 0.5,
+    roughness: 0.2, metalness: 0.8 
+  });
+  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+  coreMesh.castShadow = true;
+  group.add(coreMesh);
+
+  // Glow
+  const glowGeo = new THREE.SphereGeometry(0.6, 16, 16);
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xff4444, transparent: true, opacity: 0.15 });
+  const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+  group.add(glowMesh);
+
+  // Point light
+  const light = new THREE.PointLight(0xff4444, 1.5, 8);
+  group.add(light);
+
+  scene.add(group);
+  group.userData = { type: 'core' };
+  securityCore = { pos: new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5), mesh: group, hp: 100, maxHp: 100, light, coreMesh };
+}
+
+// ============================================================
+// GIANT CANNONS (visual landmark)
+// ============================================================
+function addGiantCannon(x, y, z) {
+  const group = new THREE.Group();
+  group.position.set(x + 0.5, y, z + 0.5);
+
+  // Base platform
+  const baseGeo = new THREE.CylinderGeometry(0.7, 0.8, 0.6, 8);
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x334455, roughness: 0.3, metalness: 0.8 });
+  const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+  baseMesh.castShadow = true;
+  group.add(baseMesh);
+
+  // Cannon barrel (large)
+  const barrelGeo = new THREE.CylinderGeometry(0.15, 0.25, 1.8, 8);
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x222233, metalness: 0.9, roughness: 0.2 });
+  const barrel = new THREE.Mesh(barrelGeo, barrelMat);
+  barrel.rotation.x = -Math.PI / 6; // angled upward toward spawn
+  barrel.position.set(0, 0.5, -0.6);
+  barrel.castShadow = true;
+  group.add(barrel);
+
+  // Glowing muzzle
+  const muzzleGeo = new THREE.SphereGeometry(0.18, 8, 8);
+  const muzzleMat = new THREE.MeshStandardMaterial({ color: 0xff4400, emissive: 0xff2200, emissiveIntensity: 0.8 });
+  const muzzle = new THREE.Mesh(muzzleGeo, muzzleMat);
+  muzzle.position.set(0, 0.95, -1.3);
+  group.add(muzzle);
+
+  // Warning light
+  const light = new THREE.PointLight(0xff4400, 2, 6);
+  light.position.set(0, 1, -1);
+  group.add(light);
+
+  scene.add(group);
+}
+
+// ============================================================
+// PLAYER
+// ============================================================
+function createPlayer() {
+  const group = new THREE.Group();
+  
+  // Player body (cylinder as capsule substitute for r128)
+  const bodyGeo = new THREE.CylinderGeometry(0.25, 0.25, 1.2, 8);
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x22aaff, emissive: 0x0044aa, emissiveIntensity: 0.3 });
+  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+  group.add(bodyMesh);
+
+  group.position.set(12, 40, -8);
+  scene.add(group);
+
+  player = {
+    mesh: group,
+    height: 1.6,
+    radius: 0.3,
+    speed: 6,
+    jumpForce: 8,
+    onGround: false,
+  };
+
+  // FPS camera - face toward fortress (positive Z) and look down to see the fortress below
+  camera.position.set(0, 0, 0);
+  camera.rotation.set(0, 0, 0);
+  yaw = Math.PI; // facing +Z toward fortress
+  pitch = 0.8; // look significantly down to see the fortress during freefall
+}
+
+// ============================================================
+// EDIT MODE
+// ============================================================
+// Inventory for placing items
+const editInventory = {
+  stone: 20,
+  machinegun: 1,
+  sniper: 2,
+  slow: 1,
+};
+const editInventoryMax = { ...editInventory }; // copy for reference
+
+function buildEditUI() {
+  const container = document.getElementById('editItems');
+  updateEditUIInventory();
+}
+
+function updateEditUIInventory() {
+  const container = document.getElementById('editItems');
+  let html = '<div style="margin-bottom:6px;color:#999;font-size:10px;">ブロック:</div>';
+  
+  const stoneLeft = editInventory.stone;
+  const stoneStyle = stoneLeft <= 0 ? 'opacity:0.35;' : '';
+  html += `<div class="edit-item ${editCategory==='block'&&!pcDestroyMode?'active':''}" data-type="block" data-subtype="stone" style="${stoneStyle}">
+    🧱 石ブロック <span style="color:#ffc832;font-size:11px;margin-left:4px;">×${stoneLeft}</span>
+  </div>`;
+
+  html += '<div style="margin:8px 0 6px;color:#999;font-size:10px;">タレット:</div>';
+  Object.entries(TURRET_TYPES).forEach(([key, val]) => {
+    const left = editInventory[key];
+    const tStyle = left <= 0 ? 'opacity:0.35;' : '';
+    html += `<div class="edit-item ${editCategory==='turret'&&editType===key&&!pcDestroyMode?'active':''}" data-type="turret" data-subtype="${key}" style="${tStyle}">
+      ${val.emoji} ${val.name} <span style="color:#ffc832;font-size:11px;margin-left:4px;">×${left}</span>
+    </div>`;
+  });
+
+  html += '<div style="margin:10px 0 6px;color:#999;font-size:10px;">ツール:</div>';
+  const dStyle = pcDestroyMode ? 'background:rgba(255,60,60,0.35);border-color:#ff6644;color:#ff8866;box-shadow:0 0 10px rgba(255,60,60,0.3);' : 'border-color:rgba(255,60,60,0.3);color:#ff6644;';
+  html += `<div class="edit-item ${pcDestroyMode?'active':''}" data-type="destroy" data-subtype="destroy" id="destroyBtn" style="${dStyle}">
+    💥 破壊
+  </div>`;
+
+  container.innerHTML = html;
+
+  container.querySelectorAll('.edit-item').forEach(el => {
+    el.addEventListener('click', () => {
+      container.querySelectorAll('.edit-item').forEach(e => e.classList.remove('active'));
+      el.classList.add('active');
+      editType = el.dataset.subtype;
+      editCategory = el.dataset.type;
+      pcDestroyMode = (editCategory === 'destroy');
+      clearDestroyHighlight();
+      updateEditUIInventory();
+    });
+  });
+}
+
+let editCategory = 'block';
+let pcDestroyMode = false;
+let destroyHighlightMesh = null;
+
+function clearDestroyHighlight() {
+  if (destroyHighlightMesh) {
+    scene.remove(destroyHighlightMesh);
+    destroyHighlightMesh = null;
+  }
+}
+
+function updateDestroyHighlight() {
+  clearDestroyHighlight();
+  if (!pcDestroyMode && !editDeleteMode) return;
+
+  raycaster.setFromCamera(mouse, camera);
+  const allMeshes = [];
+  scene.traverse(child => {
+    if (child.isMesh && child.name !== 'ground' && child.name !== 'editPlaceholder' && child.name !== 'destroyHL') allMeshes.push(child);
+  });
+  const hits = raycaster.intersectObjects(allMeshes);
+  if (hits.length > 0) {
+    const hitObj = hits[0].object;
+    let targetPos = null;
+    let targetScale = 1.05;
+
+    // Block
+    if (hitObj.userData && hitObj.userData.blockKey) {
+      targetPos = hitObj.position.clone();
+    }
+    // Turret
+    let parent = hitObj.parent;
+    while (parent && !targetPos) {
+      if (parent.userData && parent.userData.type === 'turret') {
+        targetPos = parent.position.clone();
+        targetScale = 1.2;
+        break;
+      }
+      parent = parent.parent;
+    }
+
+    if (targetPos) {
+      const geo = new THREE.BoxGeometry(targetScale, targetScale, targetScale);
+      const mat = new THREE.MeshBasicMaterial({ 
+        color: 0xff3333, transparent: true, opacity: 0.3, wireframe: false,
+        side: THREE.DoubleSide
+      });
+      destroyHighlightMesh = new THREE.Mesh(geo, mat);
+      destroyHighlightMesh.position.copy(targetPos);
+      destroyHighlightMesh.name = 'destroyHL';
+      scene.add(destroyHighlightMesh);
+    }
+  }
+}
+
+function updateDestroyIndicator() {
+  // handled by updateEditUIInventory now
+}
+
+function updateEditPlaceholder() {
+  if (editPlaceholder) {
+    scene.remove(editPlaceholder);
+    editPlaceholder = null;
+  }
+
+  // Don't show placeholder in destroy mode
+  if (pcDestroyMode || editDeleteMode) return;
+
+  raycaster.setFromCamera(mouse, camera);
+  const allMeshes = [];
+  scene.traverse(child => {
+    if (child.isMesh && child.name !== 'editPlaceholder') allMeshes.push(child);
+  });
+
+  const intersects = raycaster.intersectObjects(allMeshes);
+  if (intersects.length > 0) {
+    const hit = intersects[0];
+    const normal = hit.face.normal;
+    const pos = new THREE.Vector3(
+      Math.floor(hit.point.x + normal.x * 0.5),
+      Math.floor(hit.point.y + normal.y * 0.5),
+      Math.floor(hit.point.z + normal.z * 0.5)
+    );
+
+    if (pos.x >= 0 && pos.x < GRID_SIZE && pos.z >= 0 && pos.z < GRID_SIZE && pos.y >= 0 && pos.y < MAX_HEIGHT) {
+      let geo, mat;
+      if (editCategory === 'turret') {
+        geo = new THREE.CylinderGeometry(0.35, 0.4, 0.5, 8);
+        const tt = TURRET_TYPES[editType];
+        mat = new THREE.MeshBasicMaterial({ color: tt.color, transparent: true, opacity: 0.4, wireframe: true });
+      } else {
+        geo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+        const col = BLOCK_TYPES[editType] ? BLOCK_TYPES[editType].color : 0x888888;
+        mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.4, wireframe: true });
+      }
+      editPlaceholder = new THREE.Mesh(geo, mat);
+      editPlaceholder.position.set(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5);
+      editPlaceholder.name = 'editPlaceholder';
+      scene.add(editPlaceholder);
+    }
+  }
+}
+
+// ============================================================
+// PHYSICS & COLLISION
+// ============================================================
+function isBlockSolid(x, y, z) {
+  const key = blockKey(Math.floor(x), Math.floor(y), Math.floor(z));
+  return !!blocks[key];
+}
+
+function isTrapFakeFloor(x, y, z) {
+  for (const trap of traps) {
+    if (trap.type === 'fakefoor' && !trap.triggered &&
+        Math.floor(trap.pos.x) === Math.floor(x) &&
+        Math.floor(trap.pos.y) === Math.floor(y) &&
+        Math.floor(trap.pos.z) === Math.floor(z)) {
+      return trap;
+    }
+  }
+  return null;
+}
+
+function checkCollision(pos, radius, height) {
+  const minX = Math.floor(pos.x - radius);
+  const maxX = Math.floor(pos.x + radius);
+  const minY = Math.floor(pos.y);
+  const maxY = Math.floor(pos.y + height);
+  const minZ = Math.floor(pos.z - radius);
+  const maxZ = Math.floor(pos.z + radius);
+
+  for (let x = minX; x <= maxX; x++) {
+    for (let y = minY; y <= maxY; y++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        if (isBlockSolid(x, y, z)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function movePlayer(dt) {
+  if (!player) return;
+
+  const forward = new THREE.Vector3(0, 0, -1);
+  forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+  let moveDir = new THREE.Vector3();
+  if (keys['KeyW'] || keys['ArrowUp']) moveDir.add(forward);
+  if (keys['KeyS'] || keys['ArrowDown']) moveDir.sub(forward);
+  if (keys['KeyA'] || keys['ArrowLeft']) moveDir.sub(right);
+  if (keys['KeyD'] || keys['ArrowRight']) moveDir.add(right);
+
+  if (moveDir.length() > 0) moveDir.normalize();
+
+  // Apply horizontal velocity
+  const targetVelX = moveDir.x * player.speed;
+  const targetVelZ = moveDir.z * player.speed;
+  playerVelocity.x += (targetVelX - playerVelocity.x) * Math.min(1, dt * 12);
+  playerVelocity.z += (targetVelZ - playerVelocity.z) * Math.min(1, dt * 12);
+
+  // Gravity
+  playerVelocity.y -= 20 * dt;
+
+  // Jump
+  if ((keys['Space']) && isGrounded) {
+    playerVelocity.y = player.jumpForce;
+    isGrounded = false;
+  }
+
+  // Move with collision
+  const pos = player.mesh.position;
+  const newPos = pos.clone();
+
+  // X
+  newPos.x += playerVelocity.x * dt;
+  if (checkCollision(newPos, player.radius, player.height)) {
+    newPos.x = pos.x;
+    playerVelocity.x = 0;
+  }
+
+  // Z
+  newPos.z += playerVelocity.z * dt;
+  if (checkCollision(newPos, player.radius, player.height)) {
+    newPos.z = pos.z;
+    playerVelocity.z = 0;
+  }
+
+  // Y - NO ground collision (fall through world)
+  newPos.y += playerVelocity.y * dt;
+  
+  if (checkCollision(newPos, player.radius, player.height)) {
+    if (playerVelocity.y < 0) {
+      isGrounded = true;
+      if (playerVelocity.y < -12) {
+        const dmg = Math.floor((-playerVelocity.y - 12) * 15);
+        damagePlayer(dmg);
+      }
+    }
+    newPos.y = pos.y;
+    playerVelocity.y = 0;
+  } else {
+    isGrounded = false;
+  }
+
+  // Fake floor check
+  const fakeFloor = isTrapFakeFloor(newPos.x, newPos.y - 0.1, newPos.z);
+  if (fakeFloor && isGrounded) {
+    fakeFloor.triggered = true;
+    scene.remove(fakeFloor.mesh);
+    isGrounded = false;
+    // Spawn particles
+    spawnParticles(fakeFloor.pos, 0x888888, 8);
+  }
+
+  // Pushback trap check
+  for (const trap of traps) {
+    if (trap.type === 'pushback' && trap.cooldown <= 0) {
+      const dist = newPos.distanceTo(trap.pos);
+      if (dist < 1.2) {
+        const pushDir = newPos.clone().sub(trap.pos).normalize();
+        pushDir.y = 0.5;
+        pushDir.normalize();
+        playerVelocity.add(pushDir.multiplyScalar(12));
+        trap.cooldown = 2.0;
+        spawnParticles(trap.pos, 0xcc6633, 6);
+      }
+    }
+  }
+
+  // Boundary (original small world)
+  newPos.x = Math.max(-2, Math.min(GRID_SIZE + 2, newPos.x));
+  newPos.z = Math.max(-12, Math.min(GRID_SIZE + 2, newPos.z));
+  if (newPos.y < -50) {
+    // Fell into void - respawn at high altitude above fortress
+    damagePlayer(100);
+    newPos.set(12, 40, -8);
+    playerVelocity.set(0, 0, 0);
+  }
+
+  pos.copy(newPos);
+
+  // Camera follows player in FPS
+  camera.position.copy(pos).add(new THREE.Vector3(0, player.height * 0.9, 0));
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+}
+
+// ============================================================
+// TURRET AI
+// ============================================================
+function updateTurrets(dt, time) {
+  if (!player) return;
+  
+  // Safety zone check — turrets don't fire if player is in safe area
+  if (inSafetyZone) return;
+
+  for (const t of turrets) {
+    if (t.hp <= 0) continue;
+
+    const toPlayer = player.mesh.position.clone().add(new THREE.Vector3(0, 1, 0)).sub(t.pos);
+    const dist = toPlayer.length();
+
+    if (dist <= t.range) {
+      // Rotate barrel toward player
+      const angle = Math.atan2(toPlayer.x, toPlayer.z);
+      t.mesh.rotation.y = angle;
+
+      // Fire
+      if (time - t.lastFire >= t.fireRate) {
+        t.lastFire = time;
+        fireTurretBullet(t, toPlayer.normalize());
+      }
+    }
+  }
+}
+
+function fireTurretBullet(turret, direction) {
+  const geo = new THREE.SphereGeometry(0.06, 4, 4);
+  const tt = TURRET_TYPES[turret.type];
+  const mat = new THREE.MeshBasicMaterial({ color: tt.color });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(turret.pos).add(direction.clone().multiplyScalar(0.5));
+  scene.add(mesh);
+
+  turretBullets.push({
+    mesh,
+    vel: direction.clone().multiplyScalar(25),
+    damage: turret.damage,
+    life: 3.0,
+    slow: turret.type === 'slow',
+  });
+}
+
+function updateTurretBullets(dt) {
+  for (let i = turretBullets.length - 1; i >= 0; i--) {
+    const b = turretBullets[i];
+    b.mesh.position.add(b.vel.clone().multiplyScalar(dt));
+    b.life -= dt;
+
+    // Hit player
+    if (player && b.mesh.position.distanceTo(player.mesh.position.clone().add(new THREE.Vector3(0,1,0))) < 0.6) {
+      damagePlayer(b.damage);
+      if (b.slow) {
+        player.speed = 3;
+        setTimeout(() => { if (player) player.speed = 6; }, 2000);
+      }
+      scene.remove(b.mesh);
+      turretBullets.splice(i, 1);
+      spawnParticles(b.mesh.position, 0xff4444, 3);
+      continue;
+    }
+
+    // Hit block / out of range
+    if (b.life <= 0 || isBlockSolid(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z)) {
+      scene.remove(b.mesh);
+      turretBullets.splice(i, 1);
+    }
+  }
+}
+
+// ============================================================
+// PLAYER SHOOTING
+// ============================================================
+function playerShoot() {
+  if (playerAmmo <= 0) return;
+  playerAmmo--;
+
+  const dir = new THREE.Vector3(0, 0, -1);
+  dir.applyEuler(camera.rotation);
+
+  const geo = new THREE.SphereGeometry(0.05, 4, 4);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x44ccff });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(camera.position);
+  scene.add(mesh);
+
+  bullets.push({
+    mesh,
+    vel: dir.clone().multiplyScalar(40),
+    damage: 15,
+    life: 2.0,
+  });
+}
+
+function updateBullets(dt) {
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.mesh.position.add(b.vel.clone().multiplyScalar(dt));
+    b.life -= dt;
+
+    // Hit turret
+    let hitTurret = false;
+    for (const t of turrets) {
+      if (t.hp <= 0) continue;
+      if (b.mesh.position.distanceTo(t.pos) < 0.6) {
+        t.hp -= b.damage;
+        if (t.hp <= 0) {
+          t.mesh.visible = false;
+          spawnParticles(t.pos, TURRET_TYPES[t.type].color, 10);
+        } else {
+          spawnParticles(b.mesh.position, 0xffaa00, 3);
+        }
+        hitTurret = true;
+        break;
+      }
+    }
+
+    // Hit security core
+    if (!hitTurret && securityCore && b.mesh.position.distanceTo(securityCore.pos) < 0.8) {
+      securityCore.hp -= b.damage;
+      spawnParticles(b.mesh.position, 0xff4444, 5);
+      if (securityCore.hp <= 0) {
+        gameWin();
+      }
+      hitTurret = true;
+    }
+
+    // Hit block (destroy)
+    const bx = Math.floor(b.mesh.position.x);
+    const by = Math.floor(b.mesh.position.y);
+    const bz = Math.floor(b.mesh.position.z);
+    const bKey = blockKey(bx, by, bz);
+    if (!hitTurret && blocks[bKey]) {
+      blocks[bKey].hp -= b.damage;
+      if (blocks[bKey].hp <= 0) {
+        spawnParticles(b.mesh.position, blocks[bKey].mesh.material.color.getHex(), 6);
+        removeBlock(bx, by, bz);
+      } else {
+        spawnParticles(b.mesh.position, 0xffffff, 2);
+      }
+      hitTurret = true;
+    }
+
+    if (hitTurret || b.life <= 0) {
+      scene.remove(b.mesh);
+      bullets.splice(i, 1);
+    }
+  }
+}
+
+// ============================================================
+// PARTICLES
+// ============================================================
+function spawnParticles(pos, color, count) {
+  for (let i = 0; i < count; i++) {
+    const geo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
+    const mat = new THREE.MeshBasicMaterial({ color });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(pos);
+    scene.add(mesh);
+    particles.push({
+      mesh,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * 6,
+        Math.random() * 4 + 1,
+        (Math.random() - 0.5) * 6,
+      ),
+      life: 0.5 + Math.random() * 0.5,
+    });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.vel.y -= 12 * dt;
+    p.mesh.position.add(p.vel.clone().multiplyScalar(dt));
+    p.life -= dt;
+    p.mesh.material.opacity = Math.max(0, p.life);
+    p.mesh.material.transparent = true;
+    if (p.life <= 0) {
+      scene.remove(p.mesh);
+      particles.splice(i, 1);
+    }
+  }
+}
+
+// ============================================================
+// DAMAGE & GAME OVER
+// ============================================================
+function damagePlayer(amount) {
+  playerHP = Math.max(0, playerHP - amount);
+  const flash = document.getElementById('damageFlash');
+  flash.style.opacity = '1';
+  setTimeout(() => flash.style.opacity = '0', 150);
+
+  if (playerHP <= 0) {
+    gameLose();
+  }
+}
+
+function gameWin() {
+  gameMode = 'result';
+  mouseLookActive = false;
+  document.getElementById('safetyIndicator').style.display = 'none';
+  document.getElementById('mouseLookIndicator').style.display = 'none';
+  const rs = document.getElementById('resultScreen');
+  rs.classList.add('show');
+  document.getElementById('resultTitle').textContent = 'CORE BREACHED';
+  document.getElementById('resultTitle').style.color = '#44ccff';
+  document.getElementById('resultStats').innerHTML = `
+    残HP: ${playerHP} / ${playerMaxHP}<br>
+    残弾: ${playerAmmo} / ${playerMaxAmmo}<br>
+    残時間: ${Math.ceil(timeRemaining)}秒<br>
+    <br><span style="color:#ffc832">攻撃側の勝利 — セキュリティコア破壊</span>
+  `;
+  document.getElementById('hud').style.display = 'none';
+}
+
+function gameLose() {
+  gameMode = 'result';
+  mouseLookActive = false;
+  document.getElementById('safetyIndicator').style.display = 'none';
+  document.getElementById('mouseLookIndicator').style.display = 'none';
+  const rs = document.getElementById('resultScreen');
+  rs.classList.add('show');
+  document.getElementById('resultTitle').textContent = 'ELIMINATED';
+  document.getElementById('resultTitle').style.color = '#ff4444';
+  document.getElementById('resultStats').innerHTML = `
+    HP: 0 / ${playerMaxHP}<br>
+    残弾: ${playerAmmo} / ${playerMaxAmmo}<br>
+    残時間: ${Math.ceil(timeRemaining)}秒<br>
+    <br><span style="color:#ff6644">防衛側の勝利 — 侵入者排除</span>
+  `;
+  document.getElementById('hud').style.display = 'none';
+}
+
+function gameTimeUp() {
+  gameMode = 'result';
+  mouseLookActive = false;
+  document.getElementById('safetyIndicator').style.display = 'none';
+  document.getElementById('mouseLookIndicator').style.display = 'none';
+  const rs = document.getElementById('resultScreen');
+  rs.classList.add('show');
+  document.getElementById('resultTitle').textContent = 'TIME UP';
+  document.getElementById('resultTitle').style.color = '#ffc832';
+
+  const corePercent = securityCore ? Math.floor((1 - securityCore.hp / securityCore.maxHp) * 100) : 0;
+  document.getElementById('resultStats').innerHTML = `
+    残HP: ${playerHP} / ${playerMaxHP}<br>
+    残弾: ${playerAmmo} / ${playerMaxAmmo}<br>
+    コア損傷: ${corePercent}%<br>
+    <br><span style="color:#ff6644">防衛側の勝利 — 時間切れ</span>
+  `;
+  document.getElementById('hud').style.display = 'none';
+}
+
+// ============================================================
+// HUD UPDATE
+// ============================================================
+function updateHUD() {
+  const hpPercent = (playerHP / playerMaxHP) * 100;
+  document.getElementById('hpFill').style.width = hpPercent + '%';
+  document.getElementById('hpText').textContent = `${playerHP} / ${playerMaxHP}`;
+  document.getElementById('ammoText').textContent = playerAmmo;
+
+  const mins = Math.floor(timeRemaining / 60);
+  const secs = Math.floor(timeRemaining % 60);
+  document.getElementById('timerText').textContent = 
+    `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`;
+
+  // Core pulse
+  if (securityCore && securityCore.coreMesh) {
+    const t = performance.now() * 0.003;
+    securityCore.coreMesh.rotation.y = t;
+    securityCore.coreMesh.rotation.x = Math.sin(t * 0.7) * 0.3;
+    securityCore.light.intensity = 1.5 + Math.sin(t * 2) * 0.5;
+  }
+}
+
+// ============================================================
+// REPLAY
+// ============================================================
+function recordFrame() {
+  if (!player) return;
+  replayData.push({
+    pos: player.mesh.position.clone(),
+    yaw, pitch,
+    time: performance.now(),
+    hp: playerHP,
+    ammo: playerAmmo,
+  });
+}
+
+function playReplay(dt) {
+  if (replayIndex >= replayData.length) {
+    gameMode = 'result';
+    const rs = document.getElementById('resultScreen');
+    rs.classList.add('show');
+    document.getElementById('resultTitle').textContent = 'REPLAY END';
+    document.getElementById('resultTitle').style.color = '#ffc832';
+    document.getElementById('resultStats').innerHTML = '<span style="color:#ccc">リプレイ終了</span>';
+    document.getElementById('hud').style.display = 'none';
+    return;
+  }
+
+  const frame = replayData[replayIndex];
+  
+  // Move ghost
+  if (!player) {
+    createPlayer();
+    player.mesh.children[0].material.color.setHex(0x44ff88);
+    player.mesh.children[0].material.emissive.setHex(0x004422);
+    player.mesh.children[0].material.transparent = true;
+    player.mesh.children[0].material.opacity = 0.6;
+  }
+
+  player.mesh.position.copy(frame.pos);
+  camera.position.copy(frame.pos).add(new THREE.Vector3(0, player.height * 0.9, 0));
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = frame.yaw;
+  camera.rotation.x = frame.pitch;
+
+  playerHP = frame.hp;
+  playerAmmo = frame.ammo;
+
+  replayIndex++;
+}
+
+// ============================================================
+// EDIT CAMERA
+// ============================================================
+let editCamPos = new THREE.Vector3(12, 15, 28);
+let editCamTarget = new THREE.Vector3(12, 0, 12);
+let editCamAngle = 0;
+
+function updateEditCamera(dt) {
+  const speed = 12;
+  const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+  const rht = new THREE.Vector3(-fwd.z, 0, fwd.x);
+
+  if (keys['KeyW']) editCamPos.add(fwd.clone().multiplyScalar(speed * dt));
+  if (keys['KeyS']) editCamPos.add(fwd.clone().multiplyScalar(-speed * dt));
+  if (keys['KeyA']) editCamPos.add(rht.clone().multiplyScalar(-speed * dt));
+  if (keys['KeyD']) editCamPos.add(rht.clone().multiplyScalar(speed * dt));
+  if (keys['KeyQ']) editCamAngle -= 1.5 * dt;
+  if (keys['KeyE']) editCamAngle += 1.5 * dt;
+
+  camera.position.copy(editCamPos);
+  const lookTarget = editCamPos.clone().add(new THREE.Vector3(
+    -Math.sin(editCamAngle) * 10,
+    -8,
+    -Math.cos(editCamAngle) * 10
+  ));
+  camera.lookAt(lookTarget);
+
+  updateEditPlaceholder();
+  updateDestroyHighlight();
+}
+
+// ============================================================
+// MODE MANAGEMENT
+// ============================================================
+window.startEditMode = function() {
+  gameMode = 'edit';
+  document.getElementById('modePanel').style.display = 'none';
+  document.getElementById('editHud').style.display = 'block';
+  document.getElementById('editInstructions').style.display = 'block';
+  document.getElementById('hud').style.display = 'none';
+  editCamPos.set(12, 15, 28);
+  editCamAngle = 0;
+  showTouchControls('edit');
+};
+
+window.startInvadeMode = function() {
+  // Show briefing first, don't start game yet
+  document.getElementById('modePanel').style.display = 'none';
+  document.getElementById('editHud').style.display = 'none';
+  document.getElementById('editInstructions').style.display = 'none';
+  document.getElementById('briefingPanel').style.display = 'block';
+  showTouchControls('none');
+};
+
+window.confirmInvade = function() {
+  document.getElementById('briefingPanel').style.display = 'none';
+  
+  gameMode = 'invade';
+  document.getElementById('hud').style.display = 'block';
+  showTouchControls('invade');
+  
+  playerHP = playerMaxHP;
+  playerAmmo = playerMaxAmmo;
+  timeRemaining = TIME_LIMIT;
+  playerVelocity.set(0, 0, 0);
+  replayData = [];
+  inSafetyZone = true;
+  document.getElementById('safetyIndicator').style.display = 'block';
+  mouseLookActive = false;
+  updateMouseLookIndicator();
+  
+  // Reset traps
+  for (const trap of traps) {
+    trap.triggered = false;
+    trap.cooldown = 0;
+    if (!trap.mesh.parent) scene.add(trap.mesh);
+    trap.mesh.visible = true;
+  }
+
+  // Reset turrets
+  for (const t of turrets) {
+    t.hp = 80;
+    t.mesh.visible = true;
+    t.lastFire = 0;
+  }
+
+  // Reset core
+  if (securityCore) {
+    securityCore.hp = securityCore.maxHp;
+  }
+
+  // Reset bullets
+  for (const b of bullets) scene.remove(b.mesh);
+  for (const b of turretBullets) scene.remove(b.mesh);
+  bullets = [];
+  turretBullets = [];
+
+  createPlayer();
+};
+
+window.startReplayMode = function() {
+  if (replayData.length === 0) {
+    alert('まだリプレイデータがありません。先にINVADEをプレイしてください。');
+    return;
+  }
+  gameMode = 'replay';
+  replayIndex = 0;
+  replayPlaying = true;
+
+  document.getElementById('modePanel').style.display = 'none';
+  document.getElementById('editHud').style.display = 'none';
+  document.getElementById('editInstructions').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+
+  // Reset traps visually
+  for (const trap of traps) {
+    trap.triggered = false;
+    trap.cooldown = 0;
+    if (!trap.mesh.parent) scene.add(trap.mesh);
+    trap.mesh.visible = true;
+  }
+
+  // Reset turrets
+  for (const t of turrets) {
+    t.hp = 80;
+    t.mesh.visible = true;
+  }
+
+  if (securityCore) {
+    securityCore.hp = securityCore.maxHp;
+  }
+
+  if (player) {
+    scene.remove(player.mesh);
+    player = null;
+  }
+};
+
+window.backToMenu = function() {
+  gameMode = 'menu';
+  document.getElementById('resultScreen').classList.remove('show');
+  document.getElementById('modePanel').style.display = 'block';
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('editHud').style.display = 'none';
+  document.getElementById('editInstructions').style.display = 'none';
+  document.getElementById('briefingPanel').style.display = 'none';
+  document.getElementById('safetyIndicator').style.display = 'none';
+  document.getElementById('mouseLookIndicator').style.display = 'none';
+  mouseLookActive = false;
+  showTouchControls('none');
+
+  if (player) {
+    scene.remove(player.mesh);
+    player = null;
+  }
+  for (const b of bullets) scene.remove(b.mesh);
+  for (const b of turretBullets) scene.remove(b.mesh);
+  bullets = [];
+  turretBullets = [];
+
+  camera.position.set(12, 20, 30);
+  camera.lookAt(12, 0, 12);
+};
+
+// ============================================================
+// EVENTS
+// ============================================================
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function onKeyDown(e) {
+  keys[e.code] = true;
+
+  if (gameMode === 'edit') {
+    // Number keys for item selection
+    const num = parseInt(e.key);
+    if (num >= 1 && num <= 9) {
+      const items = document.querySelectorAll('.edit-item');
+      if (items[num - 1]) {
+        items.forEach(el => el.classList.remove('active'));
+        items[num - 1].classList.add('active');
+        editType = items[num - 1].dataset.subtype;
+        editCategory = items[num - 1].dataset.type;
+        pcDestroyMode = (editCategory === 'destroy');
+        updateDestroyIndicator();
+      }
+    }
+
+    if (e.code === 'KeyR') {
+      startInvadeMode();
+    }
+  }
+
+  if (gameMode === 'invade' && e.code === 'Escape') {
+    backToMenu();
+  }
+}
+
+function onKeyUp(e) {
+  keys[e.code] = false;
+}
+
+function onMouseMove(e) {
+  if (gameMode === 'edit') {
+    mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+    // Right-click drag: rotate camera view
+    if (editRightDrag) {
+      editCamAngle += e.movementX * 0.005;
+    }
+
+    // Wall drag placement - use plane intersection instead of raycasting
+    // This avoids placed blocks blocking the ray
+    if (wallDragActive && editCategory === 'block' && editInventory.stone > 0) {
+      // Calculate grid position by intersecting camera ray with horizontal plane at drag height
+      const planeY = wallDragStart.y + 0.5; // center of block height
+      raycaster.setFromCamera(mouse, camera);
+      const rayOrigin = raycaster.ray.origin;
+      const rayDir = raycaster.ray.direction;
+      
+      // Ray-plane intersection: plane is y = planeY
+      if (Math.abs(rayDir.y) > 0.001) {
+        const t = (planeY - rayOrigin.y) / rayDir.y;
+        if (t > 0) {
+          const hitX = rayOrigin.x + rayDir.x * t;
+          const hitZ = rayOrigin.z + rayDir.z * t;
+          const gx = Math.floor(hitX);
+          const gz = Math.floor(hitZ);
+          const gy = wallDragStart.y;
+
+          // Determine axis lock on first movement
+          if (wallDragAxis === null && (gx !== wallDragStart.x || gz !== wallDragStart.z)) {
+            const dx = Math.abs(gx - wallDragStart.x);
+            const dz = Math.abs(gz - wallDragStart.z);
+            wallDragAxis = dx >= dz ? 'x' : 'z';
+          }
+
+          if (wallDragAxis !== null) {
+            let targetX = wallDragAxis === 'x' ? gx : wallDragStart.x;
+            let targetZ = wallDragAxis === 'z' ? gz : wallDragStart.z;
+
+            // Fill all blocks from start to target along locked axis
+            if (targetX !== wallDragLast.x || targetZ !== wallDragLast.z) {
+              // Fill from dragStart to target (always recalculate full line)
+              const fromX = wallDragStart.x;
+              const fromZ = wallDragStart.z;
+              const stepX = targetX > fromX ? 1 : targetX < fromX ? -1 : 0;
+              const stepZ = targetZ > fromZ ? 1 : targetZ < fromZ ? -1 : 0;
+              
+              let cx = fromX + (wallDragAxis === 'x' ? stepX : 0);
+              let cz = fromZ + (wallDragAxis === 'z' ? stepZ : 0);
+              let steps = 0;
+              
+              while (steps < 50 && editInventory.stone > 0) {
+                if (wallDragAxis === 'x' && (stepX === 0 || cx === targetX + stepX)) break;
+                if (wallDragAxis === 'z' && (stepZ === 0 || cz === targetZ + stepZ)) break;
+
+                const key = blockKey(cx, gy, cz);
+                if (!blocks[key] && cx >= 0 && cx < GRID_SIZE && cz >= 0 && cz < GRID_SIZE && gy >= 0) {
+                  addBlock(cx, gy, cz, editType);
+                  editInventory.stone--;
+                }
+                
+                if (wallDragAxis === 'x') cx += stepX;
+                else cz += stepZ;
+                steps++;
+              }
+              wallDragLast = { x: targetX, z: targetZ };
+              updateEditUIInventory();
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (gameMode === 'invade' && mouseLookActive) {
+    yaw -= e.movementX * 0.006;
+    pitch -= e.movementY * 0.006;
+    pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch));
+  }
+}
+
+let isShooting = false;
+let shootInterval = null;
+let mouseLookActive = false;
+
+// Wall drag-placement state (Clash of Clans style)
+let wallDragActive = false;
+let wallDragStart = null;
+let wallDragAxis = null;
+let wallDragLast = null;
+
+// Edit mode right-click drag for camera rotation
+let editRightDrag = false;
+
+function updateMouseLookIndicator() {
+  const el = document.getElementById('mouseLookIndicator');
+  if (!el) return;
+  if (mouseLookActive) {
+    el.textContent = '🔒 視点操作ON（右クリックで解除）';
+    el.style.borderColor = 'rgba(68,200,255,0.6)';
+    el.style.color = '#44ccff';
+    el.style.display = 'block';
+  } else {
+    el.textContent = '🔓 視点フリー（右クリックで視点操作）';
+    el.style.borderColor = 'rgba(255,255,255,0.2)';
+    el.style.color = 'rgba(255,255,255,0.4)';
+    el.style.display = 'block';
+  }
+}
+
+function onMouseDown(e) {
+  if (gameMode === 'edit') {
+    // Shared destroy function
+    const doDestroy = () => {
+      raycaster.setFromCamera(mouse, camera);
+      const allMeshes = [];
+      scene.traverse(child => {
+        if (child.isMesh && child.name !== 'ground' && child.name !== 'editPlaceholder' && child.name !== 'destroyHL') allMeshes.push(child);
+      });
+      const hits = raycaster.intersectObjects(allMeshes);
+      if (hits.length > 0) {
+        const hitObj = hits[0].object;
+        // Block - return stone to inventory
+        if (hitObj.userData && hitObj.userData.blockKey) {
+          const key = hitObj.userData.blockKey;
+          const [bx, by, bz] = key.split(',').map(Number);
+          removeBlock(bx, by, bz);
+          spawnParticles(hits[0].point, 0x888888, 5);
+          editInventory.stone = Math.min(editInventory.stone + 1, editInventoryMax.stone);
+          updateEditUIInventory();
+          clearDestroyHighlight();
+          return;
+        }
+        // Turret - return to inventory
+        let parent = hitObj.parent;
+        while (parent) {
+          if (parent.userData && parent.userData.type === 'turret') {
+            const tIdx = turrets.findIndex(t => t.mesh === parent);
+            if (tIdx !== -1) {
+              const tType = turrets[tIdx].type;
+              editInventory[tType] = Math.min((editInventory[tType] || 0) + 1, editInventoryMax[tType] || 99);
+              turrets.splice(tIdx, 1);
+            }
+            spawnParticles(parent.position, 0x44aa44, 5);
+            scene.remove(parent);
+            updateEditUIInventory();
+            clearDestroyHighlight();
+            return;
+          }
+          parent = parent.parent;
+        }
+        // Giant cannon (check parents)
+        parent = hitObj.parent;
+        while (parent) {
+          if (parent.isGroup && parent !== scene) {
+            scene.remove(parent);
+            clearDestroyHighlight();
+            return;
+          }
+          parent = parent.parent;
+        }
+      }
+    };
+
+    if (e.button === 0) {
+      if (pcDestroyMode) {
+        // Destroy mode: left click destroys
+        doDestroy();
+      } else if (editCategory === 'block' && editPlaceholder) {
+        // Block drag-place mode (Clash of Clans wall style)
+        const pos = editPlaceholder.position;
+        const x = Math.floor(pos.x);
+        const y = Math.floor(pos.y);
+        const z = Math.floor(pos.z);
+        if (editInventory.stone > 0 && !blocks[blockKey(x, y, z)]) {
+          addBlock(x, y, z, editType);
+          editInventory.stone--;
+          updateEditUIInventory();
+        }
+        // Start drag state
+        wallDragActive = true;
+        wallDragStart = { x, y, z };
+        wallDragAxis = null; // not locked yet
+        wallDragLast = { x, z };
+      } else if (editCategory === 'turret' && editPlaceholder) {
+        // Turret: single click only
+        const pos = editPlaceholder.position;
+        const x = Math.floor(pos.x);
+        const y = Math.floor(pos.y);
+        const z = Math.floor(pos.z);
+        if (editInventory[editType] > 0) {
+          addTurret(x, y, z, editType);
+          editInventory[editType]--;
+          updateEditUIInventory();
+        }
+      }
+    }
+    if (e.button === 2) {
+      e.preventDefault();
+      editRightDrag = true;
+    }
+  }
+
+  if (gameMode === 'invade') {
+    // Right click = toggle mouse look
+    if (e.button === 2) {
+      e.preventDefault();
+      mouseLookActive = !mouseLookActive;
+      updateMouseLookIndicator();
+    }
+    // Left click = shoot
+    if (e.button === 0) {
+      isShooting = true;
+      playerShoot();
+      shootInterval = setInterval(() => {
+        if (isShooting && gameMode === 'invade') playerShoot();
+      }, 120);
+    }
+  }
+}
+
+function onMouseUp(e) {
+  if (e.button === 0) {
+    // End wall drag
+    wallDragActive = false;
+    wallDragAxis = null;
+    wallDragStart = null;
+    wallDragLast = null;
+
+    isShooting = false;
+    if (shootInterval) {
+      clearInterval(shootInterval);
+      shootInterval = null;
+    }
+  }
+  if (e.button === 2) {
+    editRightDrag = false;
+  }
+}
+
+function onWheel(e) {
+  if (gameMode === 'edit') {
+    if (e.deltaY < 0) editCamPos.y += 1;
+    else editCamPos.y = Math.max(3, editCamPos.y - 1);
+  }
+}
+
+function onPointerLockChange() {
+  mouseLocked = !!document.pointerLockElement;
+}
+
+// Prevent context menu
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+// ============================================================
+// MOBILE TOUCH CONTROLS
+// ============================================================
+const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+// Touch state
+let touchJoystickId = null;
+let touchJoystickStart = { x: 0, y: 0 };
+let touchMoveVec = { x: 0, z: 0 };
+let touchLookId = null;
+let touchLookLast = { x: 0, y: 0 };
+let touchShootActive = false;
+let touchShootTimer = null;
+let editDeleteMode = false;
+let editTouchLookId = null;
+let editTouchLookLast = { x: 0, y: 0 };
+
+function showTouchControls(mode) {
+  if (!isTouchDevice) return; // PC版では何もしない
+  const invade = document.getElementById('touchInvadeControls');
+  const edit = document.getElementById('touchEditControls');
+  const del = document.getElementById('touchDeleteIndicator');
+  if (invade) {
+    invade.classList.toggle('touch-active', mode === 'invade');
+  }
+  if (edit) {
+    edit.classList.toggle('touch-active', mode === 'edit');
+  }
+  if (del) del.style.display = 'none';
+  editDeleteMode = false;
+}
+
+function initTouchControls() {
+  if (!isTouchDevice) return;
+
+  // Prevent scroll/zoom on canvas
+  document.body.addEventListener('touchmove', e => {
+    if (gameMode === 'invade' || gameMode === 'edit') {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  // ---- JOYSTICK (Invasion mode) ----
+  const jZone = document.getElementById('touchJoystickZone');
+  const jKnob = document.getElementById('touchJoystickKnob');
+
+  if (jZone) {
+    jZone.addEventListener('touchstart', e => {
+      if (gameMode !== 'invade') return;
+      const t = e.changedTouches[0];
+      touchJoystickId = t.identifier;
+      const rect = jZone.getBoundingClientRect();
+      touchJoystickStart.x = rect.left + rect.width / 2;
+      touchJoystickStart.y = rect.top + rect.height / 2;
+      e.preventDefault();
+    }, { passive: false });
+
+    jZone.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchJoystickId) {
+          const dx = t.clientX - touchJoystickStart.x;
+          const dy = t.clientY - touchJoystickStart.y;
+          const maxR = 45;
+          const dist = Math.min(Math.sqrt(dx*dx + dy*dy), maxR);
+          const angle = Math.atan2(dy, dx);
+          const clampX = Math.cos(angle) * dist;
+          const clampY = Math.sin(angle) * dist;
+
+          if (jKnob) {
+            jKnob.style.left = (45 + clampX) + 'px';
+            jKnob.style.top = (45 + clampY) + 'px';
+          }
+
+          touchMoveVec.x = clampX / maxR;
+          touchMoveVec.z = clampY / maxR;
+          e.preventDefault();
+        }
+      }
+    }, { passive: false });
+
+    const resetJoystick = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchJoystickId) {
+          touchJoystickId = null;
+          touchMoveVec.x = 0;
+          touchMoveVec.z = 0;
+          if (jKnob) {
+            jKnob.style.left = '45px';
+            jKnob.style.top = '45px';
+          }
+        }
+      }
+    };
+    jZone.addEventListener('touchend', resetJoystick);
+    jZone.addEventListener('touchcancel', resetJoystick);
+  }
+
+  // ---- LOOK (right half of screen for invasion) ----
+  const canvas = document.getElementById('gameCanvas');
+  canvas.addEventListener('touchstart', e => {
+    if (gameMode === 'invade') {
+      for (const t of e.changedTouches) {
+        // Only right half for look
+        if (t.clientX > window.innerWidth * 0.35 && touchLookId === null) {
+          // Don't capture if touching UI buttons
+          const el = document.elementFromPoint(t.clientX, t.clientY);
+          if (el && (el.id === 'touchShootBtn' || el.id === 'touchJumpBtn' || el.closest('#touchJoystickZone'))) continue;
+          touchLookId = t.identifier;
+          touchLookLast.x = t.clientX;
+          touchLookLast.y = t.clientY;
+        }
+      }
+    }
+    if (gameMode === 'edit') {
+      for (const t of e.changedTouches) {
+        if (editTouchLookId === null) {
+          editTouchLookId = t.identifier;
+          editTouchLookLast.x = t.clientX;
+          editTouchLookLast.y = t.clientY;
+        }
+      }
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', e => {
+    if (gameMode === 'invade') {
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchLookId) {
+          const dx = t.clientX - touchLookLast.x;
+          const dy = t.clientY - touchLookLast.y;
+          yaw -= dx * 0.005;
+          pitch -= dy * 0.005;
+          pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch));
+          touchLookLast.x = t.clientX;
+          touchLookLast.y = t.clientY;
+        }
+      }
+    }
+    if (gameMode === 'edit') {
+      for (const t of e.changedTouches) {
+        if (t.identifier === editTouchLookId) {
+          const dx = t.clientX - editTouchLookLast.x;
+          const dy = t.clientY - editTouchLookLast.y;
+          // Pan camera
+          const speed = 0.05;
+          const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+          const rht = new THREE.Vector3(fwd.z, 0, -fwd.x);
+          editCamPos.add(rht.clone().multiplyScalar(-dx * speed));
+          editCamPos.add(fwd.clone().multiplyScalar(dy * speed));
+          editTouchLookLast.x = t.clientX;
+          editTouchLookLast.y = t.clientY;
+        }
+      }
+    }
+  }, { passive: true });
+
+  const resetLook = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === touchLookId) touchLookId = null;
+      if (t.identifier === editTouchLookId) editTouchLookId = null;
+    }
+  };
+  canvas.addEventListener('touchend', resetLook);
+  canvas.addEventListener('touchcancel', resetLook);
+
+  // ---- SHOOT BUTTON ----
+  const shootBtn = document.getElementById('touchShootBtn');
+  if (shootBtn) {
+    shootBtn.addEventListener('touchstart', e => {
+      e.preventDefault();
+      if (gameMode !== 'invade') return;
+      touchShootActive = true;
+      shootBtn.classList.add('active');
+      playerShoot();
+      touchShootTimer = setInterval(() => {
+        if (touchShootActive && gameMode === 'invade') playerShoot();
+      }, 120);
+    }, { passive: false });
+
+    const stopShoot = () => {
+      touchShootActive = false;
+      shootBtn.classList.remove('active');
+      if (touchShootTimer) { clearInterval(touchShootTimer); touchShootTimer = null; }
+    };
+    shootBtn.addEventListener('touchend', stopShoot);
+    shootBtn.addEventListener('touchcancel', stopShoot);
+  }
+
+  // ---- JUMP BUTTON ----
+  const jumpBtn = document.getElementById('touchJumpBtn');
+  if (jumpBtn) {
+    jumpBtn.addEventListener('touchstart', e => {
+      e.preventDefault();
+      if (gameMode !== 'invade') return;
+      keys['Space'] = true;
+    }, { passive: false });
+    jumpBtn.addEventListener('touchend', () => { keys['Space'] = false; });
+    jumpBtn.addEventListener('touchcancel', () => { keys['Space'] = false; });
+  }
+
+  // ---- EDIT MODE BUTTONS ----
+  const heightUp = document.getElementById('touchHeightUp');
+  const heightDown = document.getElementById('touchHeightDown');
+  const rotLeft = document.getElementById('touchRotLeft');
+  const rotRight = document.getElementById('touchRotRight');
+  const deleteBtn = document.getElementById('touchDeleteMode');
+  const moveForward = document.getElementById('touchMoveForward');
+  const moveBack = document.getElementById('touchMoveBack');
+  const moveLeft = document.getElementById('touchMoveLeft');
+  const moveRight = document.getElementById('touchMoveRight');
+
+  // Helper: repeat action while holding button
+  function holdButton(el, action) {
+    if (!el) return;
+    let interval = null;
+    el.addEventListener('touchstart', e => {
+      e.preventDefault();
+      action();
+      interval = setInterval(action, 120);
+    }, { passive: false });
+    el.addEventListener('touchend', () => { if (interval) { clearInterval(interval); interval = null; } });
+    el.addEventListener('touchcancel', () => { if (interval) { clearInterval(interval); interval = null; } });
+  }
+
+  holdButton(heightUp, () => { editCamPos.y += 1; });
+  holdButton(heightDown, () => { editCamPos.y = Math.max(3, editCamPos.y - 1); });
+  holdButton(rotLeft, () => { editCamAngle -= 0.15; });
+  holdButton(rotRight, () => { editCamAngle += 0.15; });
+
+  // Movement buttons
+  holdButton(moveForward, () => {
+    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+    editCamPos.add(fwd.multiplyScalar(1.5));
+  });
+  holdButton(moveBack, () => {
+    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+    editCamPos.add(fwd.multiplyScalar(-1.5));
+  });
+  holdButton(moveLeft, () => {
+    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+    const rht = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    editCamPos.add(rht.multiplyScalar(-1.5));
+  });
+  holdButton(moveRight, () => {
+    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+    const rht = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    editCamPos.add(rht.multiplyScalar(1.5));
+  });
+
+  if (deleteBtn) {
+    deleteBtn.addEventListener('touchstart', e => {
+      e.preventDefault();
+      editDeleteMode = !editDeleteMode;
+      // Sync with PC destroy mode too
+      pcDestroyMode = editDeleteMode;
+      const del = document.getElementById('touchDeleteIndicator');
+      if (del) del.style.display = editDeleteMode ? 'block' : 'none';
+      deleteBtn.style.background = editDeleteMode ? 'rgba(255,60,60,0.4)' : 'rgba(255,60,60,0.15)';
+      deleteBtn.style.boxShadow = editDeleteMode ? '0 0 12px rgba(255,60,60,0.4)' : 'none';
+      clearDestroyHighlight();
+      updateEditUIInventory();
+    }, { passive: false });
+  }
+
+  // ---- EDIT MODE: TOUCH PLACE/DELETE WITH DRAG SUPPORT ----
+  let touchEditPlaceId = null;
+  let touchWallDragStart = null;
+  let touchWallDragAxis = null;
+  let touchWallDragLast = null;
+
+  canvas.addEventListener('touchstart', e => {
+    if (gameMode !== 'edit') return;
+    if (editDeleteMode) return; // delete handled separately
+    if (editCategory !== 'block') return;
+    
+    const t = e.changedTouches[0];
+    if (!t) return;
+    
+    mouse.x = (t.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(t.clientY / window.innerHeight) * 2 + 1;
+    updateEditPlaceholder();
+
+    if (editPlaceholder && editInventory.stone > 0) {
+      const pos = editPlaceholder.position;
+      const x = Math.floor(pos.x);
+      const y = Math.floor(pos.y);
+      const z = Math.floor(pos.z);
+      if (!blocks[blockKey(x, y, z)]) {
+        addBlock(x, y, z, editType);
+        editInventory.stone--;
+        updateEditUIInventory();
+      }
+      touchEditPlaceId = t.identifier;
+      touchWallDragStart = { x, y, z };
+      touchWallDragAxis = null;
+      touchWallDragLast = { x, z };
+    }
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', e => {
+    if (gameMode !== 'edit' || touchEditPlaceId === null || !touchWallDragStart) return;
+    if (editCategory !== 'block' || editInventory.stone <= 0) return;
+
+    for (const t of e.changedTouches) {
+      if (t.identifier !== touchEditPlaceId) continue;
+      mouse.x = (t.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(t.clientY / window.innerHeight) * 2 + 1;
+
+      // Use plane intersection instead of raycasting to avoid placed blocks blocking
+      const planeY = touchWallDragStart.y + 0.5;
+      raycaster.setFromCamera(mouse, camera);
+      const rayOrigin = raycaster.ray.origin;
+      const rayDir = raycaster.ray.direction;
+      
+      if (Math.abs(rayDir.y) > 0.001) {
+        const tt = (planeY - rayOrigin.y) / rayDir.y;
+        if (tt > 0) {
+          const hitX = rayOrigin.x + rayDir.x * tt;
+          const hitZ = rayOrigin.z + rayDir.z * tt;
+          const gx = Math.floor(hitX);
+          const gz = Math.floor(hitZ);
+          const gy = touchWallDragStart.y;
+
+          if (touchWallDragAxis === null && (gx !== touchWallDragStart.x || gz !== touchWallDragStart.z)) {
+            const dx = Math.abs(gx - touchWallDragStart.x);
+            const dz = Math.abs(gz - touchWallDragStart.z);
+            touchWallDragAxis = dx >= dz ? 'x' : 'z';
+          }
+
+          if (touchWallDragAxis !== null) {
+            let targetX = touchWallDragAxis === 'x' ? gx : touchWallDragStart.x;
+            let targetZ = touchWallDragAxis === 'z' ? gz : touchWallDragStart.z;
+
+            if (targetX !== touchWallDragLast.x || targetZ !== touchWallDragLast.z) {
+              const fromX = touchWallDragStart.x;
+              const fromZ = touchWallDragStart.z;
+              const stepX = targetX > fromX ? 1 : targetX < fromX ? -1 : 0;
+              const stepZ = targetZ > fromZ ? 1 : targetZ < fromZ ? -1 : 0;
+              let cx = fromX + (touchWallDragAxis === 'x' ? stepX : 0);
+              let cz = fromZ + (touchWallDragAxis === 'z' ? stepZ : 0);
+              let steps = 0;
+              while (steps < 50 && editInventory.stone > 0) {
+                if (touchWallDragAxis === 'x' && (stepX === 0 || cx === targetX + stepX)) break;
+                if (touchWallDragAxis === 'z' && (stepZ === 0 || cz === targetZ + stepZ)) break;
+                const key = blockKey(cx, gy, cz);
+                if (!blocks[key] && cx >= 0 && cx < GRID_SIZE && cz >= 0 && cz < GRID_SIZE) {
+                  addBlock(cx, gy, cz, editType);
+                  editInventory.stone--;
+                }
+                if (touchWallDragAxis === 'x') cx += stepX;
+                else cz += stepZ;
+                steps++;
+              }
+              touchWallDragLast = { x: targetX, z: targetZ };
+              updateEditUIInventory();
+            }
+          }
+        }
+      }
+    }
+  }, { passive: true });
+
+  const resetTouchDrag = () => {
+    touchEditPlaceId = null;
+    touchWallDragStart = null;
+    touchWallDragAxis = null;
+    touchWallDragLast = null;
+  };
+  canvas.addEventListener('touchend', e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === touchEditPlaceId) resetTouchDrag();
+    }
+  });
+  canvas.addEventListener('touchcancel', resetTouchDrag);
+
+  // Tap to place turret or delete (non-drag actions)
+  canvas.addEventListener('touchend', e => {
+    if (gameMode !== 'edit') return;
+    
+    const t = e.changedTouches[0];
+    if (!t) return;
+    
+    mouse.x = (t.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(t.clientY / window.innerHeight) * 2 + 1;
+    updateEditPlaceholder();
+
+    if (editDeleteMode) {
+      // Delete mode: tap to delete (with inventory return)
+      raycaster.setFromCamera(mouse, camera);
+      const allMeshes = [];
+      scene.traverse(child => { if (child.isMesh && child.name !== 'ground' && child.name !== 'editPlaceholder' && child.name !== 'destroyHL') allMeshes.push(child); });
+      const hits = raycaster.intersectObjects(allMeshes);
+      if (hits.length > 0) {
+        const hitObj = hits[0].object;
+        if (hitObj.userData && hitObj.userData.blockKey) {
+          const ky = hitObj.userData.blockKey;
+          const [bx, by, bz] = ky.split(',').map(Number);
+          removeBlock(bx, by, bz);
+          spawnParticles(hits[0].point, 0x888888, 5);
+          editInventory.stone = Math.min(editInventory.stone + 1, editInventoryMax.stone);
+          updateEditUIInventory();
+        }
+        let parent = hitObj.parent;
+        while (parent) {
+          if (parent.userData && parent.userData.type === 'turret') {
+            const tIdx = turrets.findIndex(tt => tt.mesh === parent);
+            if (tIdx !== -1) {
+              const tType = turrets[tIdx].type;
+              editInventory[tType] = Math.min((editInventory[tType] || 0) + 1, editInventoryMax[tType] || 99);
+              turrets.splice(tIdx, 1);
+            }
+            spawnParticles(parent.position, 0x44aa44, 5);
+            scene.remove(parent);
+            updateEditUIInventory();
+            break;
+          }
+          parent = parent.parent;
+        }
+      }
+    } else if (editCategory === 'turret' && editPlaceholder) {
+      // Turret: single tap
+      const pos = editPlaceholder.position;
+      const x = Math.floor(pos.x);
+      const y = Math.floor(pos.y);
+      const z = Math.floor(pos.z);
+      if (editInventory[editType] > 0) {
+        addTurret(x, y, z, editType);
+        editInventory[editType]--;
+        updateEditUIInventory();
+      }
+    }
+  });
+}
+
+// Apply touch joystick to movement in movePlayer
+function applyTouchInput() {
+  if (!isTouchDevice || gameMode !== 'invade') return;
+  
+  // Map joystick to key states
+  const threshold = 0.2;
+  keys['KeyW'] = touchMoveVec.z < -threshold;
+  keys['KeyS'] = touchMoveVec.z > threshold;
+  keys['KeyA'] = touchMoveVec.x < -threshold;
+  keys['KeyD'] = touchMoveVec.x > threshold;
+
+  // Also enable mouse look always on touch (no toggle needed)
+  mouseLookActive = true;
+}
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const time = clock.getElapsedTime();
+
+  if (gameMode === 'edit') {
+    updateEditCamera(dt);
+  }
+
+  if (gameMode === 'invade') {
+    applyTouchInput();
+    movePlayer(dt);
+    
+    // Check safety zone exit
+    if (inSafetyZone && player && player.mesh.position.z > SAFETY_ZONE_Z) {
+      inSafetyZone = false;
+      document.getElementById('safetyIndicator').style.display = 'none';
+    }
+    
+    updateTurrets(dt, time);
+    updateTurretBullets(dt);
+    updateBullets(dt);
+
+    timeRemaining -= dt;
+    if (timeRemaining <= 0) {
+      timeRemaining = 0;
+      gameTimeUp();
+    }
+
+    // Trap cooldowns
+    for (const trap of traps) {
+      if (trap.cooldown > 0) trap.cooldown -= dt;
+    }
+
+    recordFrame();
+    updateHUD();
+  }
+
+  if (gameMode === 'replay') {
+    playReplay(dt);
+    updateHUD();
+  }
+
+  updateParticles(dt);
+
+  renderer.render(scene, camera);
+}
+
+// ============================================================
+// START
+// ============================================================
+init();
+
+</script>
+</body>
+</html>
