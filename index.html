@@ -18,10 +18,9 @@
     cursor: crosshair;
   }
 
-  /* Force landscape on mobile */
-  #landscapeWarning {
-    display: none;
-  }
+  /* Force landscape on mobile - show warning overlay */
+  /* Force landscape on mobile - rotate entire page when in portrait */
+  #landscapeWarning { display: none; }
 
   @media (pointer: coarse) and (orientation: portrait) {
     html {
@@ -700,8 +699,9 @@
 
 <!-- Landscape warning for mobile -->
 <div id="landscapeWarning">
-  <div class="icon">📱↔️</div>
-  <div class="msg">横画面にしてプレイしてください</div>
+  <div style="font-size:40px;">📱→📱</div>
+  <div style="font-size:14px;letter-spacing:2px;">横画面にしてプレイしてください</div>
+  <div style="font-size:10px;color:rgba(255,255,255,0.4);">スマホを横に回転させてください</div>
 </div>
 
 <!-- Mobile gear button for edit mode -->
@@ -729,6 +729,8 @@
   <div class="hud-timer" id="timerText">02:00</div>
   <div class="hud-bottom" id="equipBar"></div>
   <div class="crosshair"></div>
+  <!-- FPS/TPS toggle -->
+  <div id="viewToggleBtn" onclick="toggleViewMode()" style="position:absolute;top:40px;right:12px;padding:6px 12px;background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.25);border-radius:4px;font-family:'Orbitron',sans-serif;font-size:10px;color:#aaeeff;letter-spacing:1px;cursor:pointer;pointer-events:auto;">📷 FPS</div>
 </div>
 
 <!-- Edit HUD -->
@@ -759,6 +761,7 @@
   </div>
   <div class="touch-btn" id="touchShootBtn">FIRE</div>
   <div class="touch-btn" id="touchJumpBtn">JUMP</div>
+  <div id="touchViewToggle" onclick="toggleViewMode()" style="position:fixed;top:50px;right:12px;padding:8px 12px;background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.25);border-radius:6px;font-family:'Orbitron',sans-serif;font-size:10px;color:#aaeeff;letter-spacing:1px;z-index:55;pointer-events:auto;">📷 FPS</div>
 </div>
 
 <!-- Mobile touch controls: Edit mode -->
@@ -891,6 +894,20 @@ let isGrounded = false;
 let keys = {};
 let mouseLocked = false;
 let pitch = 0, yaw = 0;
+let viewMode = 'fps'; // 'fps' or 'tps'
+const TPS_DISTANCE = 5;
+const TPS_HEIGHT = 2;
+
+window.toggleViewMode = function() {
+  viewMode = viewMode === 'fps' ? 'tps' : 'fps';
+  const label = viewMode === 'fps' ? '📷 FPS' : '📷 TPS';
+  const btn1 = document.getElementById('viewToggleBtn');
+  const btn2 = document.getElementById('touchViewToggle');
+  if (btn1) btn1.textContent = label;
+  if (btn2) btn2.textContent = label;
+  // Show/hide player mesh in FPS
+  if (player) player.mesh.visible = (viewMode === 'tps');
+};
 
 // Turret types
 const TURRET_TYPES = {
@@ -915,11 +932,16 @@ function init() {
   scene.background = new THREE.Color(0x505078);
   scene.fog = new THREE.Fog(0x505078, 50, 120);
 
-  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gameCanvas'), antialias: true });
+  const mobileDevice = isTouchDevice;
+  renderer = new THREE.WebGLRenderer({ 
+    canvas: document.getElementById('gameCanvas'), 
+    antialias: !mobileDevice,
+    powerPreference: mobileDevice ? 'low-power' : 'high-performance'
+  });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileDevice ? 1.5 : 2));
+  renderer.shadowMap.enabled = !mobileDevice;
+  if (!mobileDevice) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
   camera.position.set(12, 20, 30);
@@ -1250,30 +1272,94 @@ function addGiantCannon(x, y, z) {
 function createPlayer() {
   const group = new THREE.Group();
   
-  // Player body (cylinder as capsule substitute for r128)
-  const bodyGeo = new THREE.CylinderGeometry(0.25, 0.25, 1.2, 8);
+  const pHeight = 1.6;
+  const pRadius = 0.3;
+
+  // Hitbox visualization (semi-transparent)
+  const hitGeo = new THREE.CylinderGeometry(pRadius, pRadius, pHeight, 12);
+  const hitMat = new THREE.MeshBasicMaterial({ color: 0x22aaff, transparent: true, opacity: 0.25, wireframe: false });
+  const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+  hitMesh.position.y = pHeight / 2;
+  group.add(hitMesh);
+
+  // Solid body inside (slightly smaller)
+  const bodyGeo = new THREE.CylinderGeometry(pRadius * 0.8, pRadius * 0.8, pHeight * 0.9, 8);
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x22aaff, emissive: 0x0044aa, emissiveIntensity: 0.3 });
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+  bodyMesh.position.y = pHeight / 2;
   group.add(bodyMesh);
+
+  // Head sphere
+  const headGeo = new THREE.SphereGeometry(pRadius * 0.7, 8, 8);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x44ccff, emissive: 0x0066cc, emissiveIntensity: 0.3 });
+  const headMesh = new THREE.Mesh(headGeo, headMat);
+  headMesh.position.y = pHeight * 0.85;
+  group.add(headMesh);
+
+  // Gun pivot (rotates with yaw)
+  const gunPivot = new THREE.Group();
+  group.add(gunPivot);
+
+  // Right arm
+  const armGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.45, 6);
+  const armMat = new THREE.MeshStandardMaterial({ color: 0x1188dd, emissive: 0x003366, emissiveIntensity: 0.3 });
+  const armMesh = new THREE.Mesh(armGeo, armMat);
+  armMesh.rotation.x = Math.PI / 2;
+  armMesh.position.set(0.25, pHeight * 0.6, -0.2);
+  gunPivot.add(armMesh);
+
+  // Gun body
+  const gunBodyGeo = new THREE.BoxGeometry(0.08, 0.12, 0.4);
+  const gunMat = new THREE.MeshStandardMaterial({ color: 0x333333, emissive: 0x111111, emissiveIntensity: 0.3 });
+  const gunBodyMesh = new THREE.Mesh(gunBodyGeo, gunMat);
+  gunBodyMesh.position.set(0.25, pHeight * 0.6, -0.45);
+  gunPivot.add(gunBodyMesh);
+
+  // Barrel
+  const barrelGeo = new THREE.CylinderGeometry(0.025, 0.03, 0.3, 6);
+  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x555555, emissive: 0x222222, emissiveIntensity: 0.3 });
+  const barrelMesh = new THREE.Mesh(barrelGeo, barrelMat);
+  barrelMesh.rotation.x = Math.PI / 2;
+  barrelMesh.position.set(0.25, pHeight * 0.6, -0.78);
+  gunPivot.add(barrelMesh);
+
+  // Muzzle tip (bullet spawn point, local to gunPivot)
+  const muzzleTip = new THREE.Object3D();
+  muzzleTip.position.set(0.25, pHeight * 0.6, -0.93);
+  gunPivot.add(muzzleTip);
+
+  // Muzzle flash
+  const flashGeo = new THREE.SphereGeometry(0.07, 4, 4);
+  const flashMat = new THREE.MeshBasicMaterial({ color: 0xffcc44, transparent: true, opacity: 0.9 });
+  const flashMesh = new THREE.Mesh(flashGeo, flashMat);
+  flashMesh.visible = false;
+  flashMesh.position.set(0.25, pHeight * 0.6, -0.95);
+  gunPivot.add(flashMesh);
 
   group.position.set(12, 40, -8);
   scene.add(group);
 
   player = {
     mesh: group,
-    height: 1.6,
-    radius: 0.3,
+    gunPivot: gunPivot,
+    muzzleTip: muzzleTip,
+    flashMesh: flashMesh,
+    flashTimer: 0,
+    height: pHeight,
+    radius: pRadius,
     speed: 6,
     jumpForce: 8,
     onGround: false,
   };
 
-  // FPS camera - face toward fortress (positive Z) and look down to see the fortress below
+  player.mesh.visible = (viewMode === 'tps');
+
   camera.position.set(0, 0, 0);
   camera.rotation.set(0, 0, 0);
-  yaw = Math.PI; // facing +Z toward fortress
-  pitch = 0.8; // look significantly down to see the fortress during freefall
+  yaw = Math.PI;
+  pitch = 0.8;
 }
+
 
 // ============================================================
 // EDIT MODE
@@ -1329,11 +1415,13 @@ function updateEditUIInventory() {
         editType = '';
         editCategory = 'none';
         pcDestroyMode = false;
+        editDeleteMode = false;
       } else {
         el.classList.add('active');
         editType = el.dataset.subtype;
         editCategory = el.dataset.type;
         pcDestroyMode = (editCategory === 'destroy');
+        editDeleteMode = pcDestroyMode;
       }
       clearDestroyHighlight();
       updateEditUIInventory();
@@ -1412,8 +1500,8 @@ function updateEditPlaceholder() {
     editPlaceholder = null;
   }
 
-  // Don't show placeholder in destroy mode
-  if (pcDestroyMode || editDeleteMode) return;
+  // Don't show placeholder in destroy mode or 'none' mode (deselected)
+  if (pcDestroyMode || editDeleteMode || editCategory === 'none' || editCategory === 'destroy') return;
 
   raycaster.setFromCamera(mouse, camera);
   const allMeshes = [];
@@ -1590,11 +1678,41 @@ function movePlayer(dt) {
 
   pos.copy(newPos);
 
-  // Camera follows player in FPS
-  camera.position.copy(pos).add(new THREE.Vector3(0, player.height * 0.9, 0));
-  camera.rotation.order = 'YXZ';
-  camera.rotation.y = yaw;
-  camera.rotation.x = pitch;
+  // Update gun pivot to face yaw direction + pitch for aiming
+  if (player.gunPivot) {
+    player.gunPivot.rotation.y = yaw;
+    player.gunPivot.rotation.x = -pitch * 0.5; // subtle pitch tilt on gun
+  }
+
+  // Muzzle flash timer
+  if (player.flashTimer > 0) {
+    player.flashTimer -= dt;
+    if (player.flashTimer <= 0 && player.flashMesh) {
+      player.flashMesh.visible = false;
+    }
+  }
+
+  // Camera follows player
+  const eyePos = pos.clone().add(new THREE.Vector3(0, player.height * 0.9, 0));
+  
+  if (viewMode === 'fps') {
+    // FPS: camera at eye level
+    camera.position.copy(eyePos);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+  } else {
+    // TPS: camera behind and above player
+    const lookDir = new THREE.Vector3(
+      -Math.sin(yaw) * Math.cos(pitch),
+      Math.sin(pitch),
+      -Math.cos(yaw) * Math.cos(pitch)
+    );
+    const camOffset = lookDir.clone().multiplyScalar(-TPS_DISTANCE);
+    camOffset.y += TPS_HEIGHT;
+    camera.position.copy(eyePos).add(camOffset);
+    camera.lookAt(eyePos.clone().add(lookDir.multiplyScalar(5)));
+  }
 }
 
 // ============================================================
@@ -1674,16 +1792,28 @@ function updateTurretBullets(dt) {
 // PLAYER SHOOTING
 // ============================================================
 function playerShoot() {
-  if (playerAmmo <= 0) return;
+  if (playerAmmo <= 0 || !player) return;
   playerAmmo--;
 
+  // Shooting direction based on yaw/pitch
   const dir = new THREE.Vector3(0, 0, -1);
-  dir.applyEuler(camera.rotation);
+  dir.applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
 
   const geo = new THREE.SphereGeometry(0.05, 4, 4);
   const mat = new THREE.MeshBasicMaterial({ color: 0x44ccff });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.copy(camera.position);
+  
+  // Bullet spawns from gun muzzle (world position)
+  let spawnPos;
+  if (player.muzzleTip) {
+    spawnPos = new THREE.Vector3();
+    player.muzzleTip.getWorldPosition(spawnPos);
+  } else {
+    spawnPos = player.mesh.position.clone().add(new THREE.Vector3(0, player.height * 0.9, 0));
+  }
+  // Small forward offset so bullet clears the gun
+  spawnPos.add(dir.clone().multiplyScalar(0.15));
+  mesh.position.copy(spawnPos);
   scene.add(mesh);
 
   bullets.push({
@@ -1692,6 +1822,12 @@ function playerShoot() {
     damage: 15,
     life: 2.0,
   });
+
+  // Muzzle flash
+  if (player.flashMesh) {
+    player.flashMesh.visible = true;
+    player.flashTimer = 0.06;
+  }
 }
 
 function updateBullets(dt) {
@@ -1935,6 +2071,7 @@ function playReplay(dt) {
 let editCamPos = new THREE.Vector3(12, 15, 28);
 let editCamTarget = new THREE.Vector3(12, 0, 12);
 let editCamAngle = 0;
+let editCamPitch = -0.5; // looking slightly downward by default
 
 function updateEditCamera(dt) {
   const speed = 12;
@@ -1949,22 +2086,22 @@ function updateEditCamera(dt) {
   if (keys['KeyE']) editCamAngle += 1.5 * dt;
 
   // Apply edit joystick (mobile)
-  if (typeof editJoyVec !== 'undefined') {
-    const threshold = 0.15;
-    if (Math.abs(editJoyVec.z) > threshold) {
-      editCamPos.add(fwd.clone().multiplyScalar(-editJoyVec.z * speed * dt));
-    }
-    if (Math.abs(editJoyVec.x) > threshold) {
-      editCamPos.add(rht.clone().multiplyScalar(editJoyVec.x * speed * dt));
-    }
+  const jThreshold = 0.15;
+  if (Math.abs(editJoyVec.z) > jThreshold) {
+    editCamPos.add(fwd.clone().multiplyScalar(-editJoyVec.z * speed * dt));
+  }
+  if (Math.abs(editJoyVec.x) > jThreshold) {
+    editCamPos.add(rht.clone().multiplyScalar(editJoyVec.x * speed * dt));
   }
 
   camera.position.copy(editCamPos);
-  const lookTarget = editCamPos.clone().add(new THREE.Vector3(
-    -Math.sin(editCamAngle) * 10,
-    -8,
-    -Math.cos(editCamAngle) * 10
-  ));
+  // Free look using yaw/pitch (same as invade mode)
+  const lookDir = new THREE.Vector3(
+    -Math.sin(editCamAngle) * Math.cos(editCamPitch),
+    Math.sin(editCamPitch),
+    -Math.cos(editCamAngle) * Math.cos(editCamPitch)
+  );
+  const lookTarget = editCamPos.clone().add(lookDir.multiplyScalar(10));
   camera.lookAt(lookTarget);
 
   updateEditPlaceholder();
@@ -1982,6 +2119,13 @@ window.startEditMode = function() {
   document.getElementById('hud').style.display = 'none';
   editCamPos.set(12, 15, 28);
   editCamAngle = 0;
+  editCamPitch = -0.5; // slightly looking down
+  // Reset edit state
+  editCategory = 'block';
+  editType = 'stone';
+  pcDestroyMode = false;
+  editDeleteMode = false;
+  updateEditUIInventory();
   showTouchControls('edit');
   // Show mobile gear + action buttons
   if (isTouchDevice) {
@@ -2009,9 +2153,19 @@ window.confirmInvade = function() {
   gameMode = 'invade';
   document.getElementById('hud').style.display = 'block';
   showTouchControls('invade');
+  // Hide mobile edit UI
+  document.getElementById('mobileGearBtn').style.display = 'none';
+  document.getElementById('mobileEditActions').style.display = 'none';
+  const editHudCI = document.getElementById('editHud');
+  if (editHudCI) editHudCI.classList.remove('mobile-open');
   
   playerHP = playerMaxHP;
   playerAmmo = playerMaxAmmo;
+  viewMode = 'fps';
+  const vBtn1 = document.getElementById('viewToggleBtn');
+  const vBtn2 = document.getElementById('touchViewToggle');
+  if (vBtn1) vBtn1.textContent = '📷 FPS';
+  if (vBtn2) vBtn2.textContent = '📷 FPS';
   timeRemaining = TIME_LIMIT;
   playerVelocity.set(0, 0, 0);
   replayData = [];
@@ -2098,6 +2252,9 @@ window.backToMenu = function() {
   document.getElementById('safetyIndicator').style.display = 'none';
   document.getElementById('mouseLookIndicator').style.display = 'none';
   mouseLookActive = false;
+  editRightDrag = false;
+  wallDragActive = false;
+  viewMode = 'fps';
   showTouchControls('none');
   // Hide mobile edit UI
   document.getElementById('mobileGearBtn').style.display = 'none';
@@ -2153,6 +2310,9 @@ function onKeyDown(e) {
   if (gameMode === 'invade' && e.code === 'Escape') {
     backToMenu();
   }
+  if (gameMode === 'invade' && e.code === 'KeyV') {
+    toggleViewMode();
+  }
 }
 
 function onKeyUp(e) {
@@ -2164,9 +2324,11 @@ function onMouseMove(e) {
     mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
     mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
-    // Right-click drag: rotate camera view
+    // Right-click drag: rotate camera view (yaw + pitch)
     if (editRightDrag) {
       editCamAngle += e.movementX * 0.005;
+      editCamPitch += e.movementY * 0.005;
+      editCamPitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, editCamPitch));
     }
 
     // Wall drag placement - use plane intersection instead of raycasting
@@ -2419,6 +2581,11 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 // ============================================================
 const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 
+// Edit mode joystick state (global so updateEditCamera can access)
+let editJoyId = null;
+let editJoyCenter = { x: 0, y: 0 };
+let editJoyVec = { x: 0, z: 0 };
+
 // Touch state
 let touchJoystickId = null;
 let touchJoystickStart = { x: 0, y: 0 };
@@ -2530,6 +2697,9 @@ function initTouchControls() {
     if (gameMode === 'edit') {
       for (const t of e.changedTouches) {
         if (editTouchLookId === null) {
+          // Don't capture if touching UI elements
+          const el = document.elementFromPoint(t.clientX, t.clientY);
+          if (el && (el.closest('#editJoystickZone') || el.closest('.touch-edit-controls') || el.closest('#mobileGearBtn') || el.closest('#mobileEditActions') || el.closest('.edit-hud'))) continue;
           editTouchLookId = t.identifier;
           editTouchLookLast.x = t.clientX;
           editTouchLookLast.y = t.clientY;
@@ -2544,8 +2714,8 @@ function initTouchControls() {
         if (t.identifier === touchLookId) {
           const dx = t.clientX - touchLookLast.x;
           const dy = t.clientY - touchLookLast.y;
-          yaw -= dx * 0.005;
-          pitch -= dy * 0.005;
+          yaw -= dx * 0.008;
+          pitch -= dy * 0.006;
           pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, pitch));
           touchLookLast.x = t.clientX;
           touchLookLast.y = t.clientY;
@@ -2556,8 +2726,10 @@ function initTouchControls() {
       for (const t of e.changedTouches) {
         if (t.identifier === editTouchLookId) {
           const dx = t.clientX - editTouchLookLast.x;
-          // Rotate camera view (touch drag = rotate)
-          editCamAngle += dx * 0.005;
+          const dy = t.clientY - editTouchLookLast.y;
+          editCamAngle += dx * 0.008;
+          editCamPitch += dy * 0.008;
+          editCamPitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, editCamPitch));
           editTouchLookLast.x = t.clientX;
           editTouchLookLast.y = t.clientY;
         }
@@ -2632,9 +2804,6 @@ function initTouchControls() {
   // ---- EDIT MODE JOYSTICK ----
   const eJZone = document.getElementById('editJoystickZone');
   const eJKnob = document.getElementById('editJoystickKnob');
-  let editJoyId = null;
-  let editJoyCenter = { x: 0, y: 0 };
-  let editJoyVec = { x: 0, z: 0 };
 
   if (eJZone) {
     eJZone.addEventListener('touchstart', e => {
