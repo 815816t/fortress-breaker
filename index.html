@@ -19,20 +19,26 @@
   }
 
   /* Force landscape on mobile - show warning overlay */
-  /* Force landscape on mobile - rotate entire page when in portrait */
-  #landscapeWarning { display: none; }
+  /* Force landscape on mobile - show warning when portrait */
+  #landscapeWarning {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: #0a0a0f;
+    z-index: 9999;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    color: #ffc832;
+    font-family: 'Orbitron', sans-serif;
+    text-align: center;
+    padding: 20px;
+  }
+  #landscapeWarning .icon { font-size: 48px; margin-bottom: 12px; }
+  #landscapeWarning .msg { font-size: 14px; letter-spacing: 2px; }
 
   @media (pointer: coarse) and (orientation: portrait) {
-    html {
-      width: 100vh;
-      height: 100vw;
-      overflow: hidden;
-      transform: rotate(90deg);
-      transform-origin: top left;
-      position: absolute;
-      top: 0;
-      left: 100vw;
-    }
+    #landscapeWarning { display: flex !important; }
   }
 
   #gameCanvas {
@@ -730,7 +736,7 @@
   <div class="hud-bottom" id="equipBar"></div>
   <div class="crosshair"></div>
   <!-- FPS/TPS toggle -->
-  <div id="viewToggleBtn" onclick="toggleViewMode()" style="position:absolute;top:40px;right:12px;padding:6px 12px;background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.25);border-radius:4px;font-family:'Orbitron',sans-serif;font-size:10px;color:#aaeeff;letter-spacing:1px;cursor:pointer;pointer-events:auto;">📷 FPS</div>
+  <div id="viewToggleBtn" onclick="toggleViewMode()" style="position:absolute;top:70px;right:12px;padding:6px 12px;background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.25);border-radius:4px;font-family:'Orbitron',sans-serif;font-size:10px;color:#aaeeff;letter-spacing:1px;cursor:pointer;pointer-events:auto;">📷 FPS</div>
 </div>
 
 <!-- Edit HUD -->
@@ -766,10 +772,19 @@
 
 <!-- Mobile touch controls: Edit mode -->
 <div class="touch-controls" id="touchEditControls" style="display:none;">
-  <!-- Virtual joystick for camera movement (left side) -->
-  <div id="editJoystickZone" style="position:fixed;bottom:20px;left:20px;width:120px;height:120px;z-index:50;pointer-events:auto;">
-    <div id="editJoystickBase" style="position:absolute;width:100px;height:100px;border-radius:50%;background:rgba(100,255,150,0.06);border:2px solid rgba(100,255,150,0.2);left:10px;top:10px;"></div>
-    <div id="editJoystickKnob" style="position:absolute;width:42px;height:42px;border-radius:50%;background:rgba(100,255,150,0.2);border:2px solid rgba(100,255,150,0.4);left:39px;top:39px;"></div>
+  <!-- D-pad for camera movement (left side) -->
+  <div style="position:fixed;bottom:16px;left:12px;z-index:50;pointer-events:auto;">
+    <div style="display:grid;grid-template-columns:46px 46px 46px;grid-template-rows:46px 46px 46px;gap:3px;">
+      <div></div>
+      <div class="touch-edit-btn" id="touchMoveForward" style="font-size:14px;">▲</div>
+      <div></div>
+      <div class="touch-edit-btn" id="touchMoveLeft" style="font-size:14px;">◀</div>
+      <div></div>
+      <div class="touch-edit-btn" id="touchMoveRight" style="font-size:14px;">▶</div>
+      <div></div>
+      <div class="touch-edit-btn" id="touchMoveBack" style="font-size:14px;">▼</div>
+      <div></div>
+    </div>
   </div>
   <!-- Right side controls -->
   <div class="touch-edit-controls">
@@ -969,8 +984,8 @@ function init() {
   const hemiLight = new THREE.HemisphereLight(0x6688cc, 0x443322, 0.4);
   scene.add(hemiLight);
 
-  // Ground plane (visual only - NO physics collision for player, but used for editor raycasting)
-  const groundGeo = new THREE.PlaneGeometry(80, 80);
+  // Ground plane (visual floor)
+  const groundGeo = new THREE.PlaneGeometry(120, 120);
   const groundMat = new THREE.MeshStandardMaterial({ 
     color: 0x1e1e2a, 
     roughness: 0.9, 
@@ -1336,7 +1351,7 @@ function createPlayer() {
   flashMesh.position.set(0.25, pHeight * 0.6, -0.95);
   gunPivot.add(flashMesh);
 
-  group.position.set(12, 40, -8);
+  group.position.set(12, 1, -10);
   scene.add(group);
 
   player = {
@@ -1356,8 +1371,8 @@ function createPlayer() {
 
   camera.position.set(0, 0, 0);
   camera.rotation.set(0, 0, 0);
-  yaw = Math.PI;
-  pitch = 0.8;
+  yaw = Math.PI; // facing toward fortress
+  pitch = 0; // look straight ahead
 }
 
 
@@ -1666,15 +1681,20 @@ function movePlayer(dt) {
     }
   }
 
-  // Boundary (original small world)
-  newPos.x = Math.max(-2, Math.min(GRID_SIZE + 2, newPos.x));
-  newPos.z = Math.max(-12, Math.min(GRID_SIZE + 2, newPos.z));
-  if (newPos.y < -50) {
-    // Fell into void - respawn at high altitude above fortress
-    damagePlayer(100);
-    newPos.set(12, 40, -8);
-    playerVelocity.set(0, 0, 0);
+  // Ground floor collision (y=0) - player can't fall below ground
+  if (newPos.y < 0) {
+    if (playerVelocity.y < -12) {
+      const dmg = Math.floor((-playerVelocity.y - 12) * 15);
+      damagePlayer(dmg);
+    }
+    newPos.y = 0;
+    playerVelocity.y = 0;
+    isGrounded = true;
   }
+
+  // Boundary (expanded play area)
+  newPos.x = Math.max(-5, Math.min(GRID_SIZE + 5, newPos.x));
+  newPos.z = Math.max(-15, Math.min(GRID_SIZE + 5, newPos.z));
 
   pos.copy(newPos);
 
@@ -2084,15 +2104,6 @@ function updateEditCamera(dt) {
   if (keys['KeyD']) editCamPos.add(rht.clone().multiplyScalar(speed * dt));
   if (keys['KeyQ']) editCamAngle -= 1.5 * dt;
   if (keys['KeyE']) editCamAngle += 1.5 * dt;
-
-  // Apply edit joystick (mobile)
-  const jThreshold = 0.15;
-  if (Math.abs(editJoyVec.z) > jThreshold) {
-    editCamPos.add(fwd.clone().multiplyScalar(-editJoyVec.z * speed * dt));
-  }
-  if (Math.abs(editJoyVec.x) > jThreshold) {
-    editCamPos.add(rht.clone().multiplyScalar(editJoyVec.x * speed * dt));
-  }
 
   camera.position.copy(editCamPos);
   // Free look using yaw/pitch (same as invade mode)
@@ -2801,55 +2812,30 @@ function initTouchControls() {
   holdButton(heightUp, () => { editCamPos.y += 1; });
   holdButton(heightDown, () => { editCamPos.y = Math.max(3, editCamPos.y - 1); });
 
-  // ---- EDIT MODE JOYSTICK ----
-  const eJZone = document.getElementById('editJoystickZone');
-  const eJKnob = document.getElementById('editJoystickKnob');
+  // ---- EDIT MODE D-PAD ----
+  const moveForward = document.getElementById('touchMoveForward');
+  const moveBack = document.getElementById('touchMoveBack');
+  const moveLeft = document.getElementById('touchMoveLeft');
+  const moveRight = document.getElementById('touchMoveRight');
 
-  if (eJZone) {
-    eJZone.addEventListener('touchstart', e => {
-      if (gameMode !== 'edit') return;
-      const t = e.changedTouches[0];
-      editJoyId = t.identifier;
-      const rect = eJZone.getBoundingClientRect();
-      editJoyCenter.x = rect.left + rect.width / 2;
-      editJoyCenter.y = rect.top + rect.height / 2;
-      e.preventDefault();
-    }, { passive: false });
-
-    eJZone.addEventListener('touchmove', e => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === editJoyId) {
-          const dx = t.clientX - editJoyCenter.x;
-          const dy = t.clientY - editJoyCenter.y;
-          const maxR = 38;
-          const dist = Math.min(Math.sqrt(dx*dx + dy*dy), maxR);
-          const angle = Math.atan2(dy, dx);
-          const cx = Math.cos(angle) * dist;
-          const cy = Math.sin(angle) * dist;
-          if (eJKnob) {
-            eJKnob.style.left = (39 + cx) + 'px';
-            eJKnob.style.top = (39 + cy) + 'px';
-          }
-          editJoyVec.x = cx / maxR;
-          editJoyVec.z = cy / maxR;
-          e.preventDefault();
-        }
-      }
-    }, { passive: false });
-
-    const resetEditJoy = (e) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === editJoyId) {
-          editJoyId = null;
-          editJoyVec.x = 0;
-          editJoyVec.z = 0;
-          if (eJKnob) { eJKnob.style.left = '39px'; eJKnob.style.top = '39px'; }
-        }
-      }
-    };
-    eJZone.addEventListener('touchend', resetEditJoy);
-    eJZone.addEventListener('touchcancel', resetEditJoy);
-  }
+  holdButton(moveForward, () => {
+    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+    editCamPos.add(fwd.multiplyScalar(1.5));
+  });
+  holdButton(moveBack, () => {
+    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+    editCamPos.add(fwd.multiplyScalar(-1.5));
+  });
+  holdButton(moveLeft, () => {
+    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+    const rht = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    editCamPos.add(rht.multiplyScalar(-1.5));
+  });
+  holdButton(moveRight, () => {
+    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
+    const rht = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    editCamPos.add(rht.multiplyScalar(1.5));
+  });
 
   // ---- EDIT MODE: TOUCH PLACE/DELETE WITH DRAG SUPPORT ----
   let touchEditPlaceId = null;
@@ -3052,8 +3038,8 @@ function animate() {
     applyTouchInput();
     movePlayer(dt);
     
-    // Check safety zone exit
-    if (inSafetyZone && player && player.mesh.position.z > SAFETY_ZONE_Z) {
+    // Check safety zone exit - only exit when player is grounded and moves into fortress area
+    if (inSafetyZone && player && isGrounded && player.mesh.position.z > SAFETY_ZONE_Z) {
       inSafetyZone = false;
       document.getElementById('safetyIndicator').style.display = 'none';
     }
