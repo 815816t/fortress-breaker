@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="screen-orientation" content="landscape">
 <title>Fortress Breaker Prototype</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
@@ -15,6 +16,24 @@
     font-family: 'Share Tech Mono', monospace;
     color: #e0e0e0;
     cursor: crosshair;
+  }
+
+  /* Force landscape on mobile */
+  #landscapeWarning {
+    display: none;
+  }
+
+  @media (pointer: coarse) and (orientation: portrait) {
+    html {
+      width: 100vh;
+      height: 100vw;
+      overflow: hidden;
+      transform: rotate(90deg);
+      transform-origin: top left;
+      position: absolute;
+      top: 0;
+      left: 100vw;
+    }
   }
 
   #gameCanvas {
@@ -312,19 +331,69 @@
 
   @media (pointer: coarse) {
     .edit-hud {
+      display: none !important;
+    }
+    .edit-hud.mobile-open {
+      display: block !important;
+      position: fixed;
       bottom: auto;
-      top: 60px;
+      top: 50%;
       left: 50%;
-      transform: translateX(-50%);
-      max-width: 90vw;
-      padding: 8px 12px;
+      transform: translate(-50%, -50%);
+      max-width: 85vw;
+      padding: 12px 16px;
       text-align: center;
+      z-index: 200;
+      background: rgba(5,5,15,0.95);
     }
     .edit-instructions {
-      top: 10px !important;
-      font-size: 9px !important;
-      padding: 4px 10px !important;
+      display: none !important;
     }
+  }
+
+  /* Mobile gear button */
+  #mobileGearBtn {
+    display: none;
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    background: rgba(0,0,0,0.7);
+    border: 1px solid rgba(100,255,150,0.4);
+    color: #64ff96;
+    font-size: 22px;
+    z-index: 60;
+    cursor: pointer;
+    align-items: center;
+    justify-content: center;
+  }
+  @media (pointer: coarse) {
+    #mobileGearBtn { display: flex; }
+  }
+
+  /* Mobile INVADE/MENU buttons */
+  #mobileEditActions {
+    display: none;
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    z-index: 60;
+    gap: 6px;
+  }
+  @media (pointer: coarse) {
+    #mobileEditActions { display: flex; }
+  }
+  .mobile-action-btn {
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    border: 1px solid;
   }
 
   .edit-hud h3 {
@@ -629,6 +698,21 @@
 
 <canvas id="gameCanvas"></canvas>
 
+<!-- Landscape warning for mobile -->
+<div id="landscapeWarning">
+  <div class="icon">📱↔️</div>
+  <div class="msg">横画面にしてプレイしてください</div>
+</div>
+
+<!-- Mobile gear button for edit mode -->
+<div id="mobileGearBtn" style="display:none;" onclick="toggleMobileEditMenu()">⚙</div>
+
+<!-- Mobile INVADE/MENU in edit mode -->
+<div id="mobileEditActions" style="display:none;">
+  <button class="mobile-action-btn" onclick="startInvadeMode()" style="background:rgba(68,200,255,0.2);border-color:rgba(68,200,255,0.5);color:#44ccff;">▶ INVADE</button>
+  <button class="mobile-action-btn" onclick="backToMenu()" style="background:rgba(255,200,50,0.15);border-color:rgba(255,200,50,0.4);color:#ffc832;">◀ MENU</button>
+</div>
+
 <!-- HUD -->
 <div id="hud" style="display:none;">
   <div class="hud-top">
@@ -679,29 +763,15 @@
 
 <!-- Mobile touch controls: Edit mode -->
 <div class="touch-controls" id="touchEditControls" style="display:none;">
-  <!-- D-pad for camera movement (left side) -->
-  <div style="position:fixed;bottom:20px;left:20px;z-index:50;pointer-events:auto;">
-    <div style="display:grid;grid-template-columns:50px 50px 50px;grid-template-rows:50px 50px 50px;gap:4px;">
-      <div></div>
-      <div class="touch-edit-btn" id="touchMoveForward" style="font-size:14px;">▲<br><span style="font-size:8px;">前</span></div>
-      <div></div>
-      <div class="touch-edit-btn" id="touchMoveLeft" style="font-size:14px;">◀<br><span style="font-size:8px;">左</span></div>
-      <div></div>
-      <div class="touch-edit-btn" id="touchMoveRight" style="font-size:14px;">▶<br><span style="font-size:8px;">右</span></div>
-      <div></div>
-      <div class="touch-edit-btn" id="touchMoveBack" style="font-size:14px;">▼<br><span style="font-size:8px;">後</span></div>
-      <div></div>
-    </div>
+  <!-- Virtual joystick for camera movement (left side) -->
+  <div id="editJoystickZone" style="position:fixed;bottom:20px;left:20px;width:120px;height:120px;z-index:50;pointer-events:auto;">
+    <div id="editJoystickBase" style="position:absolute;width:100px;height:100px;border-radius:50%;background:rgba(100,255,150,0.06);border:2px solid rgba(100,255,150,0.2);left:10px;top:10px;"></div>
+    <div id="editJoystickKnob" style="position:absolute;width:42px;height:42px;border-radius:50%;background:rgba(100,255,150,0.2);border:2px solid rgba(100,255,150,0.4);left:39px;top:39px;"></div>
   </div>
   <!-- Right side controls -->
   <div class="touch-edit-controls">
     <div class="touch-edit-btn" id="touchHeightUp" style="font-size:12px;">⬆<br><span style="font-size:8px;">上昇</span></div>
-    <div class="touch-edit-row">
-      <div class="touch-edit-btn" id="touchRotLeft" style="font-size:12px;">↰<br><span style="font-size:8px;">左回転</span></div>
-      <div class="touch-edit-btn" id="touchRotRight" style="font-size:12px;">↱<br><span style="font-size:8px;">右回転</span></div>
-    </div>
     <div class="touch-edit-btn" id="touchHeightDown" style="font-size:12px;">⬇<br><span style="font-size:8px;">下降</span></div>
-    <div class="touch-edit-btn" id="touchDeleteMode" style="margin-top:8px;background:rgba(255,60,60,0.15);border-color:rgba(255,60,60,0.3);color:#ff6644;font-size:12px;">💥<br><span style="font-size:8px;">破壊</span></div>
   </div>
 </div>
 
@@ -748,8 +818,7 @@
 <div id="modePanel">
   <h1>FORTRESS BREAKER</h1>
   <p style="font-size:10px;color:rgba(255,200,50,0.5);margin-top:-4px;margin-bottom:12px;">— PROTOTYPE —</p>
-  <p>防衛設計 → 侵入検証<br>
-  あなたの思想を3Dで検証するプロトタイプ</p>
+  <p>自分だけの防衛拠点を作って、自分で攻め込もう</p>
   <button class="mode-btn" onclick="startEditMode()">
     DEFENSE EDIT
     <span class="mode-btn-sub">拠点を設計する（防衛側）</span>
@@ -915,6 +984,14 @@ function init() {
 
   // Init touch controls (mobile)
   initTouchControls();
+
+  // Try to lock orientation to landscape on mobile
+  if (isTouchDevice && screen.orientation && screen.orientation.lock) {
+    document.addEventListener('click', function tryLock() {
+      screen.orientation.lock('landscape').catch(() => {});
+      document.removeEventListener('click', tryLock);
+    }, { once: true });
+  }
 
   animate();
 }
@@ -1244,13 +1321,28 @@ function updateEditUIInventory() {
 
   container.querySelectorAll('.edit-item').forEach(el => {
     el.addEventListener('click', () => {
+      const wasActive = el.classList.contains('active');
       container.querySelectorAll('.edit-item').forEach(e => e.classList.remove('active'));
-      el.classList.add('active');
-      editType = el.dataset.subtype;
-      editCategory = el.dataset.type;
-      pcDestroyMode = (editCategory === 'destroy');
+      
+      if (wasActive) {
+        // ⑧ Second tap: deselect (nothing mode)
+        editType = '';
+        editCategory = 'none';
+        pcDestroyMode = false;
+      } else {
+        el.classList.add('active');
+        editType = el.dataset.subtype;
+        editCategory = el.dataset.type;
+        pcDestroyMode = (editCategory === 'destroy');
+      }
       clearDestroyHighlight();
       updateEditUIInventory();
+      
+      // Close mobile menu after selection
+      if (isTouchDevice) {
+        const hud = document.getElementById('editHud');
+        if (hud) hud.classList.remove('mobile-open');
+      }
     });
   });
 }
@@ -1856,6 +1948,17 @@ function updateEditCamera(dt) {
   if (keys['KeyQ']) editCamAngle -= 1.5 * dt;
   if (keys['KeyE']) editCamAngle += 1.5 * dt;
 
+  // Apply edit joystick (mobile)
+  if (typeof editJoyVec !== 'undefined') {
+    const threshold = 0.15;
+    if (Math.abs(editJoyVec.z) > threshold) {
+      editCamPos.add(fwd.clone().multiplyScalar(-editJoyVec.z * speed * dt));
+    }
+    if (Math.abs(editJoyVec.x) > threshold) {
+      editCamPos.add(rht.clone().multiplyScalar(editJoyVec.x * speed * dt));
+    }
+  }
+
   camera.position.copy(editCamPos);
   const lookTarget = editCamPos.clone().add(new THREE.Vector3(
     -Math.sin(editCamAngle) * 10,
@@ -1880,6 +1983,11 @@ window.startEditMode = function() {
   editCamPos.set(12, 15, 28);
   editCamAngle = 0;
   showTouchControls('edit');
+  // Show mobile gear + action buttons
+  if (isTouchDevice) {
+    document.getElementById('mobileGearBtn').style.display = 'flex';
+    document.getElementById('mobileEditActions').style.display = 'flex';
+  }
 };
 
 window.startInvadeMode = function() {
@@ -1889,6 +1997,10 @@ window.startInvadeMode = function() {
   document.getElementById('editInstructions').style.display = 'none';
   document.getElementById('briefingPanel').style.display = 'block';
   showTouchControls('none');
+  document.getElementById('mobileGearBtn').style.display = 'none';
+  document.getElementById('mobileEditActions').style.display = 'none';
+  const editHudEl2 = document.getElementById('editHud');
+  if (editHudEl2) editHudEl2.classList.remove('mobile-open');
 };
 
 window.confirmInvade = function() {
@@ -1987,6 +2099,11 @@ window.backToMenu = function() {
   document.getElementById('mouseLookIndicator').style.display = 'none';
   mouseLookActive = false;
   showTouchControls('none');
+  // Hide mobile edit UI
+  document.getElementById('mobileGearBtn').style.display = 'none';
+  document.getElementById('mobileEditActions').style.display = 'none';
+  const editHudEl = document.getElementById('editHud');
+  if (editHudEl) editHudEl.classList.remove('mobile-open');
 
   if (player) {
     scene.remove(player.mesh);
@@ -2439,13 +2556,8 @@ function initTouchControls() {
       for (const t of e.changedTouches) {
         if (t.identifier === editTouchLookId) {
           const dx = t.clientX - editTouchLookLast.x;
-          const dy = t.clientY - editTouchLookLast.y;
-          // Pan camera
-          const speed = 0.05;
-          const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
-          const rht = new THREE.Vector3(fwd.z, 0, -fwd.x);
-          editCamPos.add(rht.clone().multiplyScalar(-dx * speed));
-          editCamPos.add(fwd.clone().multiplyScalar(dy * speed));
+          // Rotate camera view (touch drag = rotate)
+          editCamAngle += dx * 0.005;
           editTouchLookLast.x = t.clientX;
           editTouchLookLast.y = t.clientY;
         }
@@ -2500,13 +2612,6 @@ function initTouchControls() {
   // ---- EDIT MODE BUTTONS ----
   const heightUp = document.getElementById('touchHeightUp');
   const heightDown = document.getElementById('touchHeightDown');
-  const rotLeft = document.getElementById('touchRotLeft');
-  const rotRight = document.getElementById('touchRotRight');
-  const deleteBtn = document.getElementById('touchDeleteMode');
-  const moveForward = document.getElementById('touchMoveForward');
-  const moveBack = document.getElementById('touchMoveBack');
-  const moveLeft = document.getElementById('touchMoveLeft');
-  const moveRight = document.getElementById('touchMoveRight');
 
   // Helper: repeat action while holding button
   function holdButton(el, action) {
@@ -2523,42 +2628,58 @@ function initTouchControls() {
 
   holdButton(heightUp, () => { editCamPos.y += 1; });
   holdButton(heightDown, () => { editCamPos.y = Math.max(3, editCamPos.y - 1); });
-  holdButton(rotLeft, () => { editCamAngle -= 0.15; });
-  holdButton(rotRight, () => { editCamAngle += 0.15; });
 
-  // Movement buttons
-  holdButton(moveForward, () => {
-    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
-    editCamPos.add(fwd.multiplyScalar(1.5));
-  });
-  holdButton(moveBack, () => {
-    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
-    editCamPos.add(fwd.multiplyScalar(-1.5));
-  });
-  holdButton(moveLeft, () => {
-    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
-    const rht = new THREE.Vector3(fwd.z, 0, -fwd.x);
-    editCamPos.add(rht.multiplyScalar(-1.5));
-  });
-  holdButton(moveRight, () => {
-    const fwd = new THREE.Vector3(-Math.sin(editCamAngle), 0, -Math.cos(editCamAngle));
-    const rht = new THREE.Vector3(fwd.z, 0, -fwd.x);
-    editCamPos.add(rht.multiplyScalar(1.5));
-  });
+  // ---- EDIT MODE JOYSTICK ----
+  const eJZone = document.getElementById('editJoystickZone');
+  const eJKnob = document.getElementById('editJoystickKnob');
+  let editJoyId = null;
+  let editJoyCenter = { x: 0, y: 0 };
+  let editJoyVec = { x: 0, z: 0 };
 
-  if (deleteBtn) {
-    deleteBtn.addEventListener('touchstart', e => {
+  if (eJZone) {
+    eJZone.addEventListener('touchstart', e => {
+      if (gameMode !== 'edit') return;
+      const t = e.changedTouches[0];
+      editJoyId = t.identifier;
+      const rect = eJZone.getBoundingClientRect();
+      editJoyCenter.x = rect.left + rect.width / 2;
+      editJoyCenter.y = rect.top + rect.height / 2;
       e.preventDefault();
-      editDeleteMode = !editDeleteMode;
-      // Sync with PC destroy mode too
-      pcDestroyMode = editDeleteMode;
-      const del = document.getElementById('touchDeleteIndicator');
-      if (del) del.style.display = editDeleteMode ? 'block' : 'none';
-      deleteBtn.style.background = editDeleteMode ? 'rgba(255,60,60,0.4)' : 'rgba(255,60,60,0.15)';
-      deleteBtn.style.boxShadow = editDeleteMode ? '0 0 12px rgba(255,60,60,0.4)' : 'none';
-      clearDestroyHighlight();
-      updateEditUIInventory();
     }, { passive: false });
+
+    eJZone.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === editJoyId) {
+          const dx = t.clientX - editJoyCenter.x;
+          const dy = t.clientY - editJoyCenter.y;
+          const maxR = 38;
+          const dist = Math.min(Math.sqrt(dx*dx + dy*dy), maxR);
+          const angle = Math.atan2(dy, dx);
+          const cx = Math.cos(angle) * dist;
+          const cy = Math.sin(angle) * dist;
+          if (eJKnob) {
+            eJKnob.style.left = (39 + cx) + 'px';
+            eJKnob.style.top = (39 + cy) + 'px';
+          }
+          editJoyVec.x = cx / maxR;
+          editJoyVec.z = cy / maxR;
+          e.preventDefault();
+        }
+      }
+    }, { passive: false });
+
+    const resetEditJoy = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === editJoyId) {
+          editJoyId = null;
+          editJoyVec.x = 0;
+          editJoyVec.z = 0;
+          if (eJKnob) { eJKnob.style.left = '39px'; eJKnob.style.top = '39px'; }
+        }
+      }
+    };
+    eJZone.addEventListener('touchend', resetEditJoy);
+    eJZone.addEventListener('touchcancel', resetEditJoy);
   }
 
   // ---- EDIT MODE: TOUCH PLACE/DELETE WITH DRAG SUPPORT ----
@@ -2800,6 +2921,14 @@ function animate() {
 // ============================================================
 // START
 // ============================================================
+// ⑦ Mobile gear menu toggle
+window.toggleMobileEditMenu = function() {
+  const hud = document.getElementById('editHud');
+  if (hud) {
+    hud.classList.toggle('mobile-open');
+  }
+};
+
 init();
 
 </script>
